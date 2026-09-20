@@ -119,5 +119,58 @@ void main() {
       expect(find.byKey(const Key('verdict-hardstop-badge')), findsOneWidget);
       expect(tester.widget<Text>(find.byKey(const Key('verdict-tier'))).data, 'Avoid');
     });
+
+    testWidgets('diet_stop verdict shows the diet-conflict badge, not the allergen one',
+        (tester) async {
+      final v = ScanVerdict(
+        score: 0,
+        tier: 'avoid',
+        hardStop: false,
+        dietStop: true,
+        reasons: const [
+          VerdictReason(
+              kind: 'diet_exclusion',
+              severity: 'high',
+              points: 0,
+              title: 'Contains meat — conflicts with your "Vegetarian" preference'),
+        ],
+      );
+      await tester.pumpWidget(_host(ResultScreen(verdict: v)));
+      expect(find.byKey(const Key('verdict-dietstop-badge')), findsOneWidget);
+      expect(find.byKey(const Key('verdict-hardstop-badge')), findsNothing);
+      expect(tester.widget<Text>(find.byKey(const Key('verdict-tier'))).data, 'Avoid');
+    });
+
+    testWidgets('medications checked shows points, not just the drug class',
+        (tester) async {
+      const v = ScanVerdict(
+        score: 65,
+        tier: 'ignored',
+        hardStop: false,
+        reasons: [
+          VerdictReason(
+              kind: 'drug_interaction',
+              severity: 'high',
+              points: 35,
+              title: 'Warfarin (anticoagulant) interacts with vitamin K'),
+        ],
+        medications: [
+          MedMatch(
+              name: 'Warfarin', drugClasses: ['anticoagulant'], identified: true, points: 35),
+          MedMatch(
+              name: 'Ramipril', drugClasses: ['ACE inhibitor'], identified: true, points: 0),
+          MedMatch(name: 'Zibblewockzine', identified: false),
+        ],
+      );
+      await tester.pumpWidget(_host(const ResultScreen(verdict: v)));
+      expect(find.textContaining('Warfarin (anticoagulant) — flagged, −35 pts'),
+          findsOneWidget);
+      expect(
+          find.textContaining('Ramipril (ACE inhibitor) — no concerns found for this product'),
+          findsOneWidget);
+      expect(
+          find.textContaining('Zibblewockzine — not identified, not checked for interactions'),
+          findsOneWidget);
+    });
   });
 }

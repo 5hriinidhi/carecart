@@ -35,6 +35,7 @@ _OFF_PRODUCT = {
         "proteins_100g": 6.3,
         "carbohydrates_100g": 57.5,
         "fiber_100g": 0,
+        "potassium_100g": 0.358,
     },
     "serving_size": "15 g",
     "image_front_small_url": "https://images.openfoodfacts.org/x/front_small.jpg",
@@ -94,6 +95,7 @@ def test_lookup_found_is_normalized_and_cached(client, db, auth, monkeypatch):
     ]
     assert body["nutriments"]["sugars_g_100g"] == 56.3
     assert body["nutriments"]["sodium_mg_100g"] == 42.8  # 0.0428 g -> 42.8 mg
+    assert body["nutriments"]["potassium_mg_100g"] == 358  # 0.358 g -> 358 mg
     assert body["serving_size"] == "15 g"
     assert body["cached"] is False and body["stale"] is False
 
@@ -207,6 +209,7 @@ def test_normalize_converts_sodium_and_reads_structured_ingredients():
     assert n.ingredients[:2] == ["Sugar", "Palm oil"]
     assert n.nutriments["sodium_mg_100g"] == 42.8
     assert n.nutriments["energy_kcal_100g"] == 539.0
+    assert n.nutriments["potassium_mg_100g"] == 358.0
 
 
 def test_normalize_falls_back_to_ingredients_text():

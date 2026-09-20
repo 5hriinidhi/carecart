@@ -95,6 +95,7 @@ _NUTRIENT_MAP = {
     "protein_g_100g": ("proteins_100g", 1.0),
     "carbohydrates_g_100g": ("carbohydrates_100g", 1.0),
     "fiber_g_100g": ("fiber_100g", 1.0),
+    "potassium_mg_100g": ("potassium_100g", 1000.0),  # OFF gives potassium in g -> mg
 }
 
 

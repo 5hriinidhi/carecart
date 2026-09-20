@@ -26,7 +26,11 @@ final _foods = [
     category: 'BISCUIT / COOKIES',
     ingredientsText: 'Refined wheat flour, sugar, cocoa solids',
     servingSize: '100 g',
-    nutriments: {'energy_kcal_100g': 479.0, 'sugars_g_100g': 32.5},
+    nutriments: {
+      'energy_kcal_100g': 479.0,
+      'sugars_g_100g': 32.5,
+      'potassium_mg_100g': 120.0,
+    },
   ),
 ];
 
@@ -68,8 +72,8 @@ void main() {
     expect(find.textContaining('Flattened rice'), findsOneWidget);
     // a dish carries no nutrition panel
     expect(find.textContaining('not a per-100 g nutrition panel'), findsOneWidget);
-    // no personal verdict yet
-    expect(find.textContaining("isn't scoring this"), findsOneWidget);
+    // a search hit can be scored just like a barcode scan
+    expect(find.text('Check my verdict'), findsOneWidget);
   });
 
   testWidgets('a packaged hit shows its per-100 g panel', (tester) async {
@@ -84,6 +88,7 @@ void main() {
     expect(find.text('PER 100 G'), findsOneWidget);
     expect(find.text('479 kcal'), findsOneWidget);
     expect(find.text('32.5 g'), findsOneWidget);
+    expect(find.text('120 mg'), findsOneWidget); // potassium
   });
 
   testWidgets('no matches -> a clear message, not a dead end', (tester) async {

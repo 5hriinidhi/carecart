@@ -25,6 +25,7 @@ const _kNutritionOrder = <(String, String, String, bool)>[
   ('protein_g_100g', 'Protein', 'g', false),
   ('salt_g_100g', 'Salt', 'g', false),
   ('sodium_mg_100g', 'Sodium', 'mg', false),
+  ('potassium_mg_100g', 'Potassium', 'mg', false),
 ];
 
 List<_Nutrient> _rows(Map<String, dynamic> n) {

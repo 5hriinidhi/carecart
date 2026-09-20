@@ -12,23 +12,36 @@ Model: start at 100 and subtract a deduction for each matched risk factor -
   vitamin K, lithium / sodium),
 - a **condition-specific nutrient ceiling** exceeded (``condition_diet_rules``),
 - a **condition-specific risk compound** present,
+- a **self-reported diet-preference ceiling** exceeded (``_DIET_PREFERENCE_CEILINGS``
+  below) — "Low sugar" / "Low sodium" / "Low fat" picked in onboarding, scored
+  even with no diagnosed condition behind them,
 - a **general poor-fit** ingredient (high sugar / sodium / sat-fat / trans-fat /
   refined carb not otherwise tied to the user),
 - **unverified** ingredients (Phase 4.3 couldn't confirm them).
 
+Two things are a **full stop, not a deduction** (``_DIET_EXCLUSION_TAGS`` below):
+an **allergen match**, and a **Vegetarian / Vegan / Jain ingredient conflict**
+("Low sugar"-style preferences are a nutrient ceiling deduction above; these
+three are an ingredient exclusion instead, checked the same way an allergen is).
+
 Precedence when a product matches several rules at once:
-  1. **Allergen match wins outright** - score 0, tier ``avoid``, ``hard_stop``,
-     no matter the arithmetic. Allergens are a full stop, not a deduction.
+  1. **Allergen match or diet-exclusion conflict wins outright** - score 0,
+     tier ``avoid`` (``hard_stop`` for the former, ``diet_stop`` for the
+     latter — same effect, different badge), no matter the arithmetic.
   2. Otherwise **all other factors stack additively**. They are de-duped first:
-     a compound cited by a drug interaction or a condition rule is not also
-     counted as general poor-fit, and two nutrient keys for one concern
-     (``sodium_mg`` + ``salt_g``) count once. Score is clamped to 0-100.
+     a compound cited by a drug interaction, condition rule, or diet-preference
+     ceiling is not also counted as general poor-fit, and two nutrient keys for
+     one concern (``sodium_mg`` + ``salt_g``) count once. Score is clamped to
+     0-100.
   3. **HIGH-severity floor**: if any HIGH-severity drug interaction / condition
-     ceiling / condition compound fired, the tier is at least ``caution`` even
-     if the number lands >= 70.
+     ceiling / condition compound / diet-preference ceiling fired, the tier is
+     at least ``caution`` even if the number lands >= 70 — a self-reported "no
+     sugar" boundary reads the same as a diagnosed one, never watered down to
+     a "Safe for you".
   4. Reasons are returned most-serious first:
-     allergen > drug_interaction > condition_ceiling > condition_compound >
-     poor_fit > unverified > clear, then by points.
+     allergen > diet_exclusion > drug_interaction > condition_ceiling >
+     condition_compound > diet_preference > poor_fit > unverified > clear,
+     then by points.
 
 Brand vs generic: a stored medication name is run through ``drug_name_aliases``
 (brand -> generic) before the ``drug_class_lookup`` / stem-rule match, so
@@ -121,7 +134,31 @@ _NUTRIENT_LABEL = {
     "fat_g_100g": "fat",
     "carbohydrates_g_100g": "carbohydrate",
     "energy_kcal_100g": "energy",
+    "potassium_mg_100g": "potassium",
 }
+# unit each per-100g nutrient key is expressed in, for the per-serving note below
+_NUTRIENT_UNIT = {
+    "sodium_mg_100g": "mg",
+    "salt_g_100g": "g",
+    "sugars_g_100g": "g",
+    "saturated_fat_g_100g": "g",
+    "fat_g_100g": "g",
+    "carbohydrates_g_100g": "g",
+    "energy_kcal_100g": "kcal",
+    "potassium_mg_100g": "mg",
+}
+
+
+def _per_serving_note(nutrient_key: str, val_per_100g: float, serving_size_g: float | None) -> str:
+    """Renders " ~Ng in this Mg serving." when a serving size is known —
+    informational context only, never part of the scoring math (which stays
+    per-100 g, the medically-standard basis every threshold here is drawn
+    from)."""
+    unit = _NUTRIENT_UNIT.get(nutrient_key)
+    if not unit or not serving_size_g or serving_size_g <= 0:
+        return ""
+    per_serving = val_per_100g * serving_size_g / 100
+    return f" ~{per_serving:.1f}{unit} in this {serving_size_g:g}g serving."
 # a fired nutrient ceiling "covers" this compound for the same condition, so the
 # sibling condition risk_compound rule doesn't also deduct for it
 _CEILING_COVERS = {
@@ -129,6 +166,49 @@ _CEILING_COVERS = {
     "salt_g_100g": "sodium",
     "sugars_g_100g": "added_sugar",
     "saturated_fat_g_100g": "saturated_fat",
+}
+
+# Self-reported diet preferences (``HealthProfile.diet_type``, the onboarding
+# "Preferences" step) that mean something numeric, matched case-insensitively.
+# Thresholds echo the medically-grounded ones already in ``condition_diet_rules``
+# (diabetes' 15 g/100g sugar ceiling, hypertension's 500 mg/100g sodium ceiling,
+# CKD's ~200 mg/100g "high potassium" convention) rather than inventing new
+# numbers — a preference just doesn't require a diagnosis to be enforced. HIGH
+# severity throughout: a user who picked "Low sugar" drew that line on purpose,
+# so it gets the same weight and the same HIGH-severity floor as a diagnosed
+# condition (below), not a token deduction.
+#
+# Potassium data source: live barcode scans get it from Open Food Facts
+# (``potassium_100g``); the everyday-food dataset (dishes + packaged) was
+# backfilled by ``scripts/enrich_food_catalog_nutrition.py`` against USDA
+# FoodData Central, since neither of the original CSVs carried it. Coverage is
+# an ingredient-averaged estimate for anything the enrichment couldn't match
+# to a USDA entry — the ceiling simply doesn't fire when the value is missing,
+# same as every other nutrient key here.
+_DIET_PREFERENCE_CEILINGS: dict[str, tuple[str, float, str, str]] = {
+    # preference label (lowercase) -> (nutrient_key, ceiling_per_100g, factor, label)
+    "low sugar": ("sugars_g_100g", 15.0, "added_sugar", "sugar"),
+    "low sodium": ("sodium_mg_100g", 500.0, "sodium", "sodium"),
+    "low fat": ("fat_g_100g", 17.5, "fat", "fat"),
+    "low potassium": ("potassium_mg_100g", 200.0, "potassium", "potassium"),
+}
+_DIET_PREFERENCE_SEVERITY = "HIGH"
+
+# Vegetarian / Vegan / Jain: an *ingredient* exclusion, not a nutrient ceiling —
+# matched the same way an allergen is (against ``resolution.risk_compounds``),
+# and just as absolute: a full stop, not a deduction (see the diet_exclusion
+# pass in ``score_verdict``). Indian convention throughout — "vegetarian" here
+# excludes egg, matching how the app's own dataset (``indian_food.csv``) and
+# most Indian packaging already label it, not the Western eggetarian-inclusive
+# reading. Jain excludes the classic onion/garlic + root-vegetable list; ginger
+# is deliberately left out — widely used even in strict Jain kitchens, and
+# flagging it would make almost every Indian dish "avoid".
+_VEGETARIAN_EXCLUDED = {"non_vegetarian", "egg_allergen", "fish_allergen",
+                        "crustacean_shellfish_allergen"}
+_DIET_EXCLUSION_TAGS: dict[str, set[str]] = {
+    "vegetarian": _VEGETARIAN_EXCLUDED,
+    "vegan": _VEGETARIAN_EXCLUDED | {"milk_allergen", "honey_animal"},
+    "jain": _VEGETARIAN_EXCLUDED | {"allium", "root_vegetable"},
 }
 
 
@@ -193,8 +273,9 @@ def _norm_condition(name: str) -> str:
 # ---------------------------------------------------------------------- results
 @dataclass
 class VerdictReason:
-    kind: str        # allergen | drug_interaction | condition_ceiling |
-    #                  condition_compound | poor_fit | unverified | clear
+    kind: str        # allergen | diet_exclusion | drug_interaction |
+    #                  condition_ceiling | condition_compound | diet_preference |
+    #                  poor_fit | unverified | clear
     severity: str    # high | moderate | low | info
     points: int      # score deducted (0 for allergen hard-stop and info lines)
     title: str
@@ -209,6 +290,9 @@ class MedMatch:
     name: str
     drug_classes: list[str]
     identified: bool
+    # sum of the points deducted by interactions attributed to this specific
+    # medication — 0 means "checked, nothing flagged", not "not checked".
+    points: int = 0
 
 
 @dataclass
@@ -216,6 +300,10 @@ class Verdict:
     score: int
     tier: str
     hard_stop: bool
+    # A Vegetarian / Vegan / Jain conflict — also forces score 0 / tier "avoid",
+    # but distinct from `hard_stop`: it's a personal/dietary red line, not a
+    # health allergen, and the UI shows a different badge for it.
+    diet_stop: bool = False
     reasons: list[VerdictReason] = field(default_factory=list)
     medications: list[MedMatch] = field(default_factory=list)
     risk_compounds: dict[str, float] = field(default_factory=dict)
@@ -348,6 +436,8 @@ def score_verdict(
     medications: list[str],
     nutriments: dict | None = None,
     lifestyle_scores: dict[str, int] | None = None,
+    diet_preferences: list[str] | None = None,
+    serving_size_g: float | None = None,
 ) -> Verdict:
     rules = _load_rules(db)
     nutriments = nutriments or {}
@@ -381,12 +471,43 @@ def score_verdict(
                 )
     hard_stop = bool(allergen_seen)
 
+    # ---- 1b. diet-exclusion ingredients (Vegetarian / Vegan / Jain): a full
+    # stop too, same mechanism as an allergen, but for a personal/dietary red
+    # line rather than a health risk — see _DIET_EXCLUSION_TAGS.
+    excluded_tags: dict[str, list[str]] = {}
+    for pref in diet_preferences or []:
+        key = re.sub(r"\s+", " ", (pref or "").strip().lower())
+        for tag in _DIET_EXCLUSION_TAGS.get(key, ()):
+            excluded_tags.setdefault(tag, []).append(pref.strip())
+
+    exclusion_seen: set[tuple[str, str]] = set()
+    if excluded_tags:
+        for ing in resolution.ingredients:
+            for rc in ing.risk_compounds:
+                if rc in excluded_tags and (rc, ing.clean_text) not in exclusion_seen:
+                    exclusion_seen.add((rc, ing.clean_text))
+                    prefs = " / ".join(excluded_tags[rc])
+                    reasons.append(
+                        VerdictReason(
+                            kind="diet_exclusion",
+                            severity="high",
+                            points=0,
+                            title=f"Contains {disp(rc)} — conflicts with your "
+                            f"“{prefs}” preference",
+                            detail=f"Ingredient flagged: “{ing.input_text}”. A diet-preference "
+                            "conflict is a full stop, not a score deduction.",
+                            factor=rc,
+                        )
+                    )
+    diet_stop = bool(exclusion_seen)
+
     # ---- 2. drug-food interaction patterns ----
     med_matches: list[MedMatch] = []
     interaction_seen: set[tuple[str, str]] = set()
     for med in medications:
         classes = _drug_classes_for(med, rules)
-        med_matches.append(MedMatch(name=med, drug_classes=classes, identified=bool(classes)))
+        match = MedMatch(name=med, drug_classes=classes, identified=bool(classes))
+        med_matches.append(match)
         for cls in classes:
             for rule in rules.interactions.get(cls, []):
                 if rule.risk_compound not in resolution.risk_compounds:
@@ -398,6 +519,7 @@ def score_verdict(
                 pts = _INTERACTION_POINTS.get(rule.severity, 15)
                 deduction += pts
                 cited.add(rule.risk_compound)
+                match.points += pts
                 detail = (rule.mechanism or "").strip()
                 if rule.dietary_guidance:
                     detail = f"{detail} {rule.dietary_guidance.strip()}".strip()
@@ -467,8 +589,11 @@ def score_verdict(
                     severity=rule.severity.lower(),
                     points=pts,
                     title=f"High {label} for {cond.strip()}",
-                    detail=f"{round(val, 1)} per 100 g vs a {rule.ceiling_per_100g:g} "
-                    f"per-100 g limit for {ncond}. {rule.guidance or ''}".strip(),
+                    detail=(
+                        f"{round(val, 1)} per 100 g vs a {rule.ceiling_per_100g:g} "
+                        f"per-100 g limit for {ncond}. {rule.guidance or ''}"
+                        + _per_serving_note(rule.nutrient_key, val, serving_size_g)
+                    ).strip(),
                     factor=_cov or None,
                 )
             )
@@ -495,6 +620,46 @@ def score_verdict(
                     factor=rule.risk_compound,
                 )
             )
+
+    # ---- 3b. self-reported diet-preference ceilings (no diagnosis needed) ----
+    seen_prefs: set[str] = set()
+    for pref in diet_preferences or []:
+        key = re.sub(r"\s+", " ", (pref or "").strip().lower())
+        rule = _DIET_PREFERENCE_CEILINGS.get(key)
+        if not rule or key in seen_prefs:
+            continue
+        seen_prefs.add(key)
+        nutrient_key, ceiling, factor, label = rule
+        if factor in cited:
+            continue  # a condition ceiling already covered this exact concern
+        try:
+            val = float(nutriments.get(nutrient_key))
+        except (TypeError, ValueError):
+            continue
+        if val <= ceiling:
+            continue
+        cited.add(factor)
+        pts = _CEILING_POINTS.get(_DIET_PREFERENCE_SEVERITY, 28)
+        if val >= 2 * ceiling:
+            pts = min(pts + _CEILING_OVERSHOOT_BONUS, _CEILING_MAX)
+        _mult, _note = _life_mult(factor, lifestyle_scores)
+        if _note:
+            pts = min(round(pts * _mult), _CEILING_MAX_WITH_LIFESTYLE)
+            lifestyle_applied.append(_note)
+        deduction += pts
+        reasons.append(
+            VerdictReason(
+                kind="diet_preference",
+                severity=_DIET_PREFERENCE_SEVERITY.lower(),
+                points=pts,
+                title=f"High {label} for your “{pref.strip()}” preference",
+                detail=(
+                    f"{round(val, 1)} per 100 g vs the {ceiling:g} per-100 g line for {key}."
+                    + _per_serving_note(nutrient_key, val, serving_size_g)
+                ),
+                factor=factor,
+            )
+        )
 
     # ---- 4. general poor-fit ingredients (not tied to a med / condition) ----
     poor_fit_total = 0
@@ -545,22 +710,24 @@ def score_verdict(
         )
 
     # ---- score + tier (precedence) ----
-    # 1. an allergen match is an absolute hard stop - score 0 / avoid, no matter
-    #    what the arithmetic says.
+    # 1. an allergen match OR a Vegetarian/Vegan/Jain conflict is an absolute
+    #    hard stop - score 0 / avoid, no matter what the arithmetic says.
     # 2. otherwise every factor stacks additively (already de-duped so one
     #    compound is never counted twice), clamped to 0-100, mapped to a tier on
     #    the exact Phase 2.1 thresholds.
     # 3. a floor: if any HIGH-severity clinical factor fired (a well-established
-    #    drug-food interaction, or a condition ceiling / compound), the verdict
-    #    can't read "Safe for you" even if the number lands >= 70 - it is at
-    #    least "caution".
+    #    drug-food interaction, a condition ceiling / compound, or a self-reported
+    #    diet-preference ceiling), the verdict can't read "Safe for you" even if
+    #    the number lands >= 70 - it is at least "caution".
     score = max(0, min(100, 100 - deduction))
-    if hard_stop:
+    if hard_stop or diet_stop:
         score = 0
         tier = "avoid"
     else:
         tier = tier_for(score)
-        _high_clinical = {"drug_interaction", "condition_ceiling", "condition_compound"}
+        _high_clinical = {
+            "drug_interaction", "condition_ceiling", "condition_compound", "diet_preference",
+        }
         if tier == "safe" and any(
             r.severity == "high" and r.kind in _high_clinical for r in reasons
         ):
@@ -577,8 +744,9 @@ def score_verdict(
         )
 
     _order = {
-        "allergen": 0, "drug_interaction": 1, "condition_ceiling": 2,
-        "condition_compound": 3, "poor_fit": 4, "unverified": 5, "clear": 6,
+        "allergen": 0, "diet_exclusion": 1, "drug_interaction": 2, "condition_ceiling": 3,
+        "condition_compound": 4, "diet_preference": 5, "poor_fit": 6,
+        "unverified": 7, "clear": 8,
     }
     reasons.sort(key=lambda r: (_order.get(r.kind, 9), -r.points))
 
@@ -586,6 +754,7 @@ def score_verdict(
         score=score,
         tier=tier,
         hard_stop=hard_stop,
+        diet_stop=diet_stop,
         reasons=reasons,
         medications=med_matches,
         risk_compounds=resolution.risk_compounds,

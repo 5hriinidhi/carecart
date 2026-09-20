@@ -157,6 +157,7 @@ const _dietOpts = [
 
 const _allergyOpts = [
   'Dairy', 'Egg', 'Soy', 'Wheat', 'Peanuts', 'Shellfish', 'Sesame', 'Tree nuts',
+  'Fish', 'Mustard', 'Sulphites',
 ];
 
 const _buildSteps = [

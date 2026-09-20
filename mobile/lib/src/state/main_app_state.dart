@@ -384,6 +384,7 @@ class MainApp extends Notifier<MainAppState> {
         ),
         barcode: code,
         productName: p.displayName,
+        servingSizeG: parseServingGrams(p.servingSize),
       );
     } catch (_) {
       scored = const ScanVerdictFailed("Couldn't score this product.");

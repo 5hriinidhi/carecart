@@ -73,8 +73,12 @@ Key patterns:
 ### CareCart product concept
 
 Scan a food label → get a verdict scored 0–100 and personalized: cross-checked against the user's
-medications, conditions, allergies, and profile-derived per-serving nutrient ceilings (not generic
-RDA). Allergens are a hard full-screen stop, not a score deduction. Framing throughout is
+medications, conditions, allergies, self-reported diet preferences (Low sugar/sodium/fat/potassium;
+Vegetarian/Vegan/Jain), and profile-derived nutrient ceilings (not generic RDA) — scored per-100 g,
+the medically-standard basis every threshold is drawn from; a serving size, when known, only adds
+informational per-serving context to a reason's detail text, never changes the score. Allergens
+**and** a Vegetarian/Vegan/Jain ingredient conflict are both a hard full-screen stop, not a score
+deduction — the same mechanism, different badge (health vs. personal/dietary). Framing throughout is
 on-device / encrypted / user-deletable.
 
 ## Privacy & telemetry (all phases)

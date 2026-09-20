@@ -43,7 +43,8 @@ ProviderContainer _c({
             {required List<String> ingredients,
             Map<String, num> nutriments = const {},
             String? barcode,
-            String? productName}) async =>
+            String? productName,
+            double? servingSizeG}) async =>
         verdict?.call() ?? ScanVerdictReady(_verdict)),
     notificationServiceProvider
         .overrideWithValue(notifs ?? const NoopNotificationService()),

@@ -1,9 +1,13 @@
 """POST /scan/verdict — food-drug interaction & severity scoring (Phase 4.4).
 
 Takes a product's decoded ingredients (+ per-100 g nutriments) and scores them
-against the authenticated user's stored conditions, allergies and *active*
-medications. Returns a 0-100 score, a tier (``safe``/``caution``/``avoid`` on
-the exact Phase 2.1 thresholds), and a plain-language list of the reasons.
+against the authenticated user's stored conditions, allergies, *active*
+medications, and self-reported diet preferences (onboarding's "Low sugar" /
+"Low sodium" / "Low fat"). Returns a 0-100 score, a tier (``safe``/``caution``/
+``avoid`` on the exact Phase 2.1 thresholds), and a plain-language list of the
+reasons. ``ingredients``/``nutriments`` need not come from a barcode — the
+food-search flow (``GET /foods/search``) feeds the same endpoint for items
+that have no barcode at all.
 
 Reads the user's health vault, so it writes an ``audit_log`` row (who / when /
 status — never the content), like every other ``/me/*`` health-data path.
@@ -22,6 +26,7 @@ from app.models import (
     Allergy,
     AuditLog,
     Condition,
+    HealthProfile,
     LifestyleProfile,
     Medication,
     ScanHistory,
@@ -66,6 +71,8 @@ def scan_verdict(body: ScanVerdictIn, user: CurrentUser, db: DbSession):
         ).all()
     )
     medications = _active_medications(db, user.id, today)
+    hp = db.scalar(select(HealthProfile).where(HealthProfile.user_id == user.id))
+    diet_preferences = hp.diet_type if hp else []
 
     # 7b: the lifestyle half of CareCart Fit amplifies nutrition deductions.
     lp = db.scalar(
@@ -91,6 +98,8 @@ def scan_verdict(body: ScanVerdictIn, user: CurrentUser, db: DbSession):
         medications=medications,
         nutriments=body.nutriments,
         lifestyle_scores=lifestyle_scores,
+        diet_preferences=diet_preferences,
+        serving_size_g=body.serving_size_g,
     )
 
     # --- automatic diet logging (Phase 5.1) ---------------------------------
@@ -131,6 +140,7 @@ def scan_verdict(body: ScanVerdictIn, user: CurrentUser, db: DbSession):
         score=v.score,
         tier=v.tier,
         hard_stop=v.hard_stop,
+        diet_stop=v.diet_stop,
         reasons=[
             VerdictReasonOut(
                 kind=r.kind,
@@ -143,7 +153,10 @@ def scan_verdict(body: ScanVerdictIn, user: CurrentUser, db: DbSession):
             for r in v.reasons
         ],
         medications=[
-            MedMatchOut(name=m.name, drug_classes=m.drug_classes, identified=m.identified)
+            MedMatchOut(
+                name=m.name, drug_classes=m.drug_classes, identified=m.identified,
+                points=m.points,
+            )
             for m in v.medications
         ],
         risk_compounds=v.risk_compounds,

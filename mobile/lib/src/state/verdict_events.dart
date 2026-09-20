@@ -18,14 +18,15 @@ import '../core/product_api.dart';
 @immutable
 class VerdictEvent {
   const VerdictEvent({
-    required this.barcode,
+    this.barcode,
     required this.verdict,
     required this.at,
     this.productName,
     this.product,
   });
 
-  final String barcode;
+  /// Null for a verdict scored from the food-search flow (no barcode).
+  final String? barcode;
   final String? productName;
   final ScannedProduct? product;
   final ScanVerdict verdict;
@@ -52,5 +53,6 @@ class VerdictEvents extends Notifier<VerdictEvent?> {
   void emit(VerdictEvent event) => state = event;
 }
 
-final verdictEventProvider =
-    NotifierProvider<VerdictEvents, VerdictEvent?>(VerdictEvents.new);
+final verdictEventProvider = NotifierProvider<VerdictEvents, VerdictEvent?>(
+  VerdictEvents.new,
+);

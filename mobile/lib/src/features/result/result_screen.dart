@@ -49,15 +49,15 @@ ScanVerdict demoVerdict(String productId) {
   final p = kProducts[productId] ?? kProducts['noodles']!;
 
   String kindFor(Severity s) => switch (s) {
-        Severity.avoid => 'drug_interaction',
-        Severity.caution => 'condition_ceiling',
-        Severity.safe => 'clear',
-      };
+    Severity.avoid => 'drug_interaction',
+    Severity.caution => 'condition_ceiling',
+    Severity.safe => 'clear',
+  };
   String sevName(Severity s) => switch (s) {
-        Severity.avoid => 'high',
-        Severity.caution => 'moderate',
-        Severity.safe => 'info',
-      };
+    Severity.avoid => 'high',
+    Severity.caution => 'moderate',
+    Severity.safe => 'info',
+  };
 
   final reasons = <VerdictReason>[
     for (final f in p.flags)
@@ -73,12 +73,15 @@ ScanVerdict demoVerdict(String productId) {
       ),
   ];
   if (reasons.isEmpty) {
-    reasons.add(const VerdictReason(
-      kind: 'clear',
-      severity: 'info',
-      points: 0,
-      title: 'No conflicts found with your medications, conditions, or allergies.',
-    ));
+    reasons.add(
+      const VerdictReason(
+        kind: 'clear',
+        severity: 'info',
+        points: 0,
+        title:
+            'No conflicts found with your medications, conditions, or allergies.',
+      ),
+    );
   }
 
   return ScanVerdict(
@@ -107,10 +110,10 @@ class _LiveVerdictView extends StatelessWidget {
   final VoidCallback? onScan;
 
   Color get _ink => switch (chipFor(verdict.score).tone) {
-        Severity.avoid => const Color(0xFF5E241A),
-        Severity.caution => const Color(0xFF5A430A),
-        Severity.safe => const Color(0xFF243015),
-      };
+    Severity.avoid => const Color(0xFF5E241A),
+    Severity.caution => const Color(0xFF5A430A),
+    Severity.safe => const Color(0xFF243015),
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -126,8 +129,9 @@ class _LiveVerdictView extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(18, 10, 18, 22),
             decoration: BoxDecoration(
               color: sev.tint,
-              borderRadius:
-                  const BorderRadius.vertical(bottom: Radius.circular(28)),
+              borderRadius: const BorderRadius.vertical(
+                bottom: Radius.circular(28),
+              ),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -136,22 +140,20 @@ class _LiveVerdictView extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     CcRoundButton(
-                        icon: Icons.close_rounded,
-                        onTap: onHome,
-                        bg: Colors.white.withValues(alpha: 0.5),
-                        size: 36),
+                      icon: Icons.close_rounded,
+                      onTap: onHome,
+                      bg: Colors.white.withValues(alpha: 0.5),
+                      size: 36,
+                    ),
                     if (verdict.hardStop)
-                      Container(
-                        key: const Key('verdict-hardstop-badge'),
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 5),
-                        decoration: BoxDecoration(
-                          color: Cc.avoid,
-                          borderRadius: BorderRadius.circular(99),
-                        ),
-                        child: Text('ALLERGEN — HARD STOP',
-                            style: CcText.mono
-                                .copyWith(color: Colors.white, fontSize: 10.5)),
+                      const _StopBadge(
+                        key: Key('verdict-hardstop-badge'),
+                        label: 'ALLERGEN — HARD STOP',
+                      )
+                    else if (verdict.dietStop)
+                      const _StopBadge(
+                        key: Key('verdict-dietstop-badge'),
+                        label: 'DIET CONFLICT — HARD STOP',
                       ),
                   ],
                 ),
@@ -159,9 +161,11 @@ class _LiveVerdictView extends StatelessWidget {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    Text('${verdict.score}',
-                        key: const Key('verdict-score'),
-                        style: CcText.hero.copyWith(color: _ink)),
+                    Text(
+                      '${verdict.score}',
+                      key: const Key('verdict-score'),
+                      style: CcText.hero.copyWith(color: _ink),
+                    ),
                     const SizedBox(width: 14),
                     Expanded(
                       child: Padding(
@@ -169,19 +173,25 @@ class _LiveVerdictView extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(sev.label,
-                                key: const Key('verdict-tier'),
-                                style: TextStyle(
-                                    fontFamily: 'Bricolage',
-                                    fontSize: 19,
-                                    height: 1.1,
-                                    fontWeight: FontWeight.w700,
-                                    color: _ink)),
+                            Text(
+                              sev.label,
+                              key: const Key('verdict-tier'),
+                              style: TextStyle(
+                                fontFamily: 'Bricolage',
+                                fontSize: 19,
+                                height: 1.1,
+                                fontWeight: FontWeight.w700,
+                                color: _ink,
+                              ),
+                            ),
                             const SizedBox(height: 4),
-                            Text('CARECART SCORE /100',
-                                style: CcText.mono.copyWith(
-                                    color: _ink.withValues(alpha: 0.65),
-                                    fontSize: 11)),
+                            Text(
+                              'CARECART SCORE /100',
+                              style: CcText.mono.copyWith(
+                                color: _ink.withValues(alpha: 0.65),
+                                fontSize: 11,
+                              ),
+                            ),
                           ],
                         ),
                       ),
@@ -191,11 +201,14 @@ class _LiveVerdictView extends StatelessWidget {
                 if (productName != null && productName!.isNotEmpty) ...[
                   const SizedBox(height: 16),
                   Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 13,
+                      vertical: 11,
+                    ),
                     decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.5),
-                        borderRadius: BorderRadius.circular(16)),
+                      color: Colors.white.withValues(alpha: 0.5),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
                     child: Row(
                       children: [
                         const CcThumb(),
@@ -221,7 +234,7 @@ class _LiveVerdictView extends StatelessWidget {
                   activeMeds == 0
                       ? 'Checked against your conditions, allergies and medications.'
                       : 'Checked against your conditions, allergies and '
-                          '$activeMeds active medication${activeMeds == 1 ? '' : 's'}.',
+                            '$activeMeds active medication${activeMeds == 1 ? '' : 's'}.',
                   style: CcText.bodySm.copyWith(color: Cc.muted, fontSize: 12),
                 ),
                 if (verdict.lifestyleApplied.isNotEmpty) ...[
@@ -230,13 +243,16 @@ class _LiveVerdictView extends StatelessWidget {
                     key: const Key('verdict-lifestyle-applied'),
                     padding: const EdgeInsets.all(11),
                     decoration: BoxDecoration(
-                        color: Cc.sageSoft,
-                        borderRadius: BorderRadius.circular(12)),
+                      color: Cc.sageSoft,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                     child: Text(
                       'Adjusted for your lifestyle — '
                       '${verdict.lifestyleApplied.map(_prettyMultiplier).join('; ')}.',
-                      style: CcText.bodySm
-                          .copyWith(color: Cc.oliveDark, height: 1.45),
+                      style: CcText.bodySm.copyWith(
+                        color: Cc.oliveDark,
+                        height: 1.45,
+                      ),
                     ),
                   ),
                 ],
@@ -253,12 +269,15 @@ class _LiveVerdictView extends StatelessWidget {
                     Padding(
                       padding: const EdgeInsets.only(bottom: 6),
                       child: Text(
-                        m.identified
-                            ? '• ${m.name} — ${m.drugClasses.join(", ")}'
-                            : '• ${m.name} — not identified, not checked for interactions',
+                        _medLine(m),
                         style: CcText.bodySm.copyWith(
-                            color: m.identified ? Cc.ink : Cc.caution,
-                            fontSize: 12.5),
+                          color: !m.identified
+                              ? Cc.caution
+                              : m.points > 0
+                              ? Cc.avoid
+                              : Cc.ink,
+                          fontSize: 12.5,
+                        ),
                       ),
                     ),
                 ],
@@ -272,14 +291,18 @@ class _LiveVerdictView extends StatelessWidget {
                           padding: const EdgeInsets.all(15),
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
-                              color: Cc.accent,
-                              borderRadius: BorderRadius.circular(999)),
-                          child: const Text('Scan next',
-                              style: TextStyle(
-                                  fontFamily: 'DMSans',
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w500,
-                                  color: Cc.inkSoft)),
+                            color: Cc.accent,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: const Text(
+                            'Scan next',
+                            style: TextStyle(
+                              fontFamily: 'DMSans',
+                              fontSize: 14,
+                              fontWeight: FontWeight.w500,
+                              color: Cc.inkSoft,
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -288,18 +311,23 @@ class _LiveVerdictView extends StatelessWidget {
                       onTap: onHome,
                       child: Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 20, vertical: 15),
+                          horizontal: 20,
+                          vertical: 15,
+                        ),
                         decoration: BoxDecoration(
                           color: Cc.paperRaised,
                           borderRadius: BorderRadius.circular(999),
                           border: Border.all(color: const Color(0x1F151510)),
                         ),
-                        child: const Text('Home',
-                            style: TextStyle(
-                                fontFamily: 'DMSans',
-                                fontSize: 14,
-                                fontWeight: FontWeight.w500,
-                                color: Cc.ink)),
+                        child: const Text(
+                          'Home',
+                          style: TextStyle(
+                            fontFamily: 'DMSans',
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                            color: Cc.ink,
+                          ),
+                        ),
                       ),
                     ),
                   ],
@@ -311,6 +339,39 @@ class _LiveVerdictView extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The pill shown top-right when a hard stop forced "avoid" — an allergen or
+/// a Vegetarian/Vegan/Jain ingredient conflict, same look, different label.
+class _StopBadge extends StatelessWidget {
+  const _StopBadge({super.key, required this.label});
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+    decoration: BoxDecoration(
+      color: Cc.avoid,
+      borderRadius: BorderRadius.circular(99),
+    ),
+    child: Text(
+      label,
+      style: CcText.mono.copyWith(color: Colors.white, fontSize: 10.5),
+    ),
+  );
+}
+
+/// One line in "Medications checked" — explicit about *why* each medication
+/// did or didn't move the score, not just its drug class.
+String _medLine(MedMatch m) {
+  if (!m.identified) {
+    return '• ${m.name} — not identified, not checked for interactions';
+  }
+  final cls = m.drugClasses.join(', ');
+  if (m.points > 0) {
+    return '• ${m.name} ($cls) — flagged, −${m.points} pts';
+  }
+  return '• ${m.name} ($cls) — no concerns found for this product';
 }
 
 /// "stress 22/100 ×1.25 on added_sugar" -> "high stress raised the added sugar
@@ -328,19 +389,19 @@ class _ReasonCard extends StatelessWidget {
   final VerdictReason reason;
 
   Color get _accent => switch (reason.severity) {
-        'high' => Cc.avoid,
-        'moderate' => Cc.caution,
-        'low' => Cc.olive,
-        _ => Cc.sage,
-      };
+    'high' => Cc.avoid,
+    'moderate' => Cc.caution,
+    'low' => Cc.olive,
+    _ => Cc.sage,
+  };
 
   @override
   Widget build(BuildContext context) {
     final tag = reason.isAllergen
         ? 'STOP'
         : reason.points > 0
-            ? '−${reason.points}'
-            : reason.kind.toUpperCase();
+        ? '−${reason.points}'
+        : reason.kind.toUpperCase();
     return Container(
       padding: const EdgeInsets.fromLTRB(15, 14, 15, 14),
       decoration: BoxDecoration(
@@ -359,36 +420,47 @@ class _ReasonCard extends StatelessWidget {
                 margin: const EdgeInsets.only(top: 3),
                 width: 9,
                 height: 9,
-                decoration:
-                    BoxDecoration(color: _accent, shape: BoxShape.circle),
+                decoration: BoxDecoration(
+                  color: _accent,
+                  shape: BoxShape.circle,
+                ),
               ),
               const SizedBox(width: 9),
               Expanded(
-                child: Text(reason.title,
-                    style: const TextStyle(
-                        fontFamily: 'Bricolage',
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
-                        height: 1.3,
-                        color: Cc.ink)),
+                child: Text(
+                  reason.title,
+                  style: const TextStyle(
+                    fontFamily: 'Bricolage',
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    height: 1.3,
+                    color: Cc.ink,
+                  ),
+                ),
               ),
               const SizedBox(width: 8),
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                 decoration: BoxDecoration(
-                    color: _accent.withValues(alpha: 0.16),
-                    borderRadius: BorderRadius.circular(99)),
-                child: Text(tag,
-                    style: CcText.mono.copyWith(color: _accent, fontSize: 10.5)),
+                  color: _accent.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(99),
+                ),
+                child: Text(
+                  tag,
+                  style: CcText.mono.copyWith(color: _accent, fontSize: 10.5),
+                ),
               ),
             ],
           ),
           if (reason.detail != null && reason.detail!.isNotEmpty) ...[
             const SizedBox(height: 8),
-            Text(reason.detail!,
-                style: CcText.body
-                    .copyWith(color: const Color(0xFF4A4C3D), height: 1.55)),
+            Text(
+              reason.detail!,
+              style: CcText.body.copyWith(
+                color: const Color(0xFF4A4C3D),
+                height: 1.55,
+              ),
+            ),
           ],
         ],
       ),

@@ -281,8 +281,9 @@ class Product(Base, TimestampMixin):
 
 
 class RiskCompound(Base):
-    """The 26 canonical food-chemistry categories relevant to drug interactions
-    (from ``risk_compounds.csv``). Referenced by every table below."""
+    """The canonical food-chemistry / diet-exclusion categories (drug-interaction
+    compounds, allergens, and Vegetarian/Vegan/Jain exclusion tags) from
+    ``risk_compounds.csv``. Referenced by every table below."""
 
     __tablename__ = "risk_compounds"
 

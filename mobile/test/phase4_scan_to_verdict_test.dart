@@ -104,7 +104,8 @@ ProviderContainer _container({
             {required List<String> ingredients,
             Map<String, num> nutriments = const {},
             String? barcode,
-            String? productName}) async =>
+            String? productName,
+            double? servingSizeG}) async =>
         ScanVerdictReady(verdict)),
   ]);
   addTearDown(c.dispose);

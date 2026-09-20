@@ -23,6 +23,19 @@ String networkErrorMessage(DioException e, {required String fallback}) {
   };
 }
 
+final _servingGramsRe = RegExp(r'(\d+(?:\.\d+)?)\s*g\b', caseSensitive: false);
+
+/// Best-effort grams from a free-text serving-size string — "30 g" (the
+/// everyday-food dataset's own format), or OFF's messier "1 packet (35g)".
+/// Null for anything with no clear gram figure ("1 cup", "2 biscuits") — the
+/// backend only uses this for an informational per-serving note, so a miss
+/// just means that note is skipped, never a scoring change.
+double? parseServingGrams(String? text) {
+  final m = _servingGramsRe.firstMatch(text ?? '');
+  if (m == null) return null;
+  return double.tryParse(m.group(1)!);
+}
+
 /// A product returned by `GET /products/{barcode}` (Open Food Facts, normalised
 /// + cached by the backend). Phase 4.2 turns this into a personalised verdict.
 class ScannedProduct {
@@ -66,34 +79,33 @@ class ScannedProduct {
       : 'Unnamed product';
 
   factory ScannedProduct.fromJson(Map<String, dynamic> j) => ScannedProduct(
-        barcode: j['barcode'] as String? ?? '',
-        name: j['name'] as String?,
-        brand: j['brand'] as String?,
-        ingredients:
-            (j['ingredients'] as List?)?.map((e) => e.toString()).toList() ??
-                const [],
-        ingredientsText: j['ingredients_text'] as String?,
-        nutriments: (j['nutriments'] as Map?)?.cast<String, dynamic>() ??
-            const {},
-        servingSize: j['serving_size'] as String?,
-        imageUrl: j['image_url'] as String?,
-        cached: j['cached'] as bool? ?? false,
-        stale: j['stale'] as bool? ?? false,
-      );
+    barcode: j['barcode'] as String? ?? '',
+    name: j['name'] as String?,
+    brand: j['brand'] as String?,
+    ingredients:
+        (j['ingredients'] as List?)?.map((e) => e.toString()).toList() ??
+        const [],
+    ingredientsText: j['ingredients_text'] as String?,
+    nutriments: (j['nutriments'] as Map?)?.cast<String, dynamic>() ?? const {},
+    servingSize: j['serving_size'] as String?,
+    imageUrl: j['image_url'] as String?,
+    cached: j['cached'] as bool? ?? false,
+    stale: j['stale'] as bool? ?? false,
+  );
 
   /// Round-trips through [ScannedProduct.fromJson] — used by the on-device cache.
   Map<String, dynamic> toJson() => {
-        'barcode': barcode,
-        'name': name,
-        'brand': brand,
-        'ingredients': ingredients,
-        'ingredients_text': ingredientsText,
-        'nutriments': nutriments,
-        'serving_size': servingSize,
-        'image_url': imageUrl,
-        'cached': cached,
-        'stale': stale,
-      };
+    'barcode': barcode,
+    'name': name,
+    'brand': brand,
+    'ingredients': ingredients,
+    'ingredients_text': ingredientsText,
+    'nutriments': nutriments,
+    'serving_size': servingSize,
+    'image_url': imageUrl,
+    'cached': cached,
+    'stale': stale,
+  };
 
   ScannedProduct copyWith({bool? cached, bool? stale, bool? fromLocalCache}) =>
       ScannedProduct(
@@ -155,7 +167,8 @@ Future<ProductLookup> lookupProduct(Dio dio, String barcode) async {
     };
   } on DioException catch (e) {
     return ProductLookupError(
-        networkErrorMessage(e, fallback: 'Product lookup failed.'));
+      networkErrorMessage(e, fallback: 'Product lookup failed.'),
+    );
   }
 }
 
@@ -179,7 +192,8 @@ final productLookupProvider = Provider<Future<ProductLookup> Function(String)>(
           final hit = await cache.getProduct(code);
           if (hit != null) {
             return ProductFound(
-                hit.product.copyWith(fromLocalCache: true, stale: true));
+              hit.product.copyWith(fromLocalCache: true, stale: true),
+            );
           }
         }
         return result;
@@ -222,8 +236,10 @@ class IngredientScanResult {
   /// Always true — the client must show an editable step, never auto-proceed.
   final bool editable;
 
-  factory IngredientScanResult.fromJson(Map<String, dynamic> j) => IngredientScanResult(
-        ingredients: (j['ingredients'] as List?)?.map((e) => e.toString()).toList() ??
+  factory IngredientScanResult.fromJson(Map<String, dynamic> j) =>
+      IngredientScanResult(
+        ingredients:
+            (j['ingredients'] as List?)?.map((e) => e.toString()).toList() ??
             const [],
         rawText: j['raw_text'] as String? ?? '',
         rawTextTruncated: j['raw_text_truncated'] as bool? ?? false,
@@ -266,11 +282,15 @@ Future<IngredientScan> scanIngredientLabel(
     final res = await dio.post<Map<String, dynamic>>(
       '/products/scan-label',
       data: form,
-      options: Options(validateStatus: (s) => s != null), // handle every status here
+      options: Options(
+        validateStatus: (s) => s != null,
+      ), // handle every status here
     );
     final status = res.statusCode ?? 0;
     if (status == 200) {
-      return IngredientScanReady(IngredientScanResult.fromJson(res.data ?? const {}));
+      return IngredientScanReady(
+        IngredientScanResult.fromJson(res.data ?? const {}),
+      );
     }
     return IngredientScanFailed(switch (status) {
       401 => 'Please sign in again.',
@@ -281,15 +301,17 @@ Future<IngredientScan> scanIngredientLabel(
     });
   } on DioException catch (e) {
     return IngredientScanFailed(
-        networkErrorMessage(e, fallback: "Couldn't read the label."));
+      networkErrorMessage(e, fallback: "Couldn't read the label."),
+    );
   }
 }
 
 /// Injectable — override in tests.
 final ingredientLabelScanProvider =
     Provider<Future<IngredientScan> Function(Uint8List)>(
-  (ref) => (bytes) => scanIngredientLabel(ref.read(dioProvider), bytes),
-);
+      (ref) =>
+          (bytes) => scanIngredientLabel(ref.read(dioProvider), bytes),
+    );
 
 // ---------------------------------------------------------------------------
 // Ingredient -> risk_compound resolution (Phase 4.3). The backend resolves the
@@ -319,14 +341,14 @@ class IngredientRisk {
   bool get isUnverified => method == 'unverified';
 
   factory IngredientRisk.fromJson(Map<String, dynamic> j) => IngredientRisk(
-        inputText: j['input_text'] as String? ?? '',
-        cleanText: j['clean_text'] as String? ?? '',
-        riskCompounds:
-            (j['risk_compounds'] as List?)?.map((e) => e.toString()).toList() ??
-                const [],
-        method: j['method'] as String? ?? 'unverified',
-        confidence: (j['confidence'] as num?)?.toDouble(),
-      );
+    inputText: j['input_text'] as String? ?? '',
+    cleanText: j['clean_text'] as String? ?? '',
+    riskCompounds:
+        (j['risk_compounds'] as List?)?.map((e) => e.toString()).toList() ??
+        const [],
+    method: j['method'] as String? ?? 'unverified',
+    confidence: (j['confidence'] as num?)?.toDouble(),
+  );
 }
 
 class ProductRiskTag {
@@ -349,14 +371,14 @@ class ProductRiskTag {
   final String? rationale;
 
   factory ProductRiskTag.fromJson(Map<String, dynamic> j) => ProductRiskTag(
-        riskCompound: j['risk_compound'] as String? ?? '',
-        nutrientKey: j['nutrient_key'] as String? ?? '',
-        value: (j['value'] as num?)?.toDouble() ?? 0,
-        threshold: (j['threshold'] as num?)?.toDouble() ?? 0,
-        confidence: (j['confidence'] as num?)?.toDouble() ?? 0,
-        method: j['method'] as String? ?? 'threshold',
-        rationale: j['rationale'] as String?,
-      );
+    riskCompound: j['risk_compound'] as String? ?? '',
+    nutrientKey: j['nutrient_key'] as String? ?? '',
+    value: (j['value'] as num?)?.toDouble() ?? 0,
+    threshold: (j['threshold'] as num?)?.toDouble() ?? 0,
+    confidence: (j['confidence'] as num?)?.toDouble() ?? 0,
+    method: j['method'] as String? ?? 'threshold',
+    rationale: j['rationale'] as String?,
+  );
 }
 
 class RiskResolution {
@@ -389,28 +411,31 @@ class RiskResolution {
   final int benignCount;
 
   factory RiskResolution.fromJson(Map<String, dynamic> j) => RiskResolution(
-        ingredients: (j['ingredients'] as List?)
-                ?.map((e) => IngredientRisk.fromJson(e as Map<String, dynamic>))
-                .toList() ??
-            const [],
-        productTags: (j['product_tags'] as List?)
-                ?.map((e) => ProductRiskTag.fromJson(e as Map<String, dynamic>))
-                .toList() ??
-            const [],
-        riskCompounds: (j['risk_compounds'] as Map?)?.map(
-              (k, v) => MapEntry(k.toString(), (v as num).toDouble()),
-            ) ??
-            const {},
-        unverified:
-            (j['unverified'] as List?)?.map((e) => e.toString()).toList() ??
-                const [],
-        unverifiedCount: (j['unverified_count'] as num?)?.toInt() ?? 0,
-        cautionFactors:
-            (j['caution_factors'] as List?)?.map((e) => e.toString()).toList() ??
-                const [],
-        resolvedCount: (j['resolved_count'] as num?)?.toInt() ?? 0,
-        benignCount: (j['benign_count'] as num?)?.toInt() ?? 0,
-      );
+    ingredients:
+        (j['ingredients'] as List?)
+            ?.map((e) => IngredientRisk.fromJson(e as Map<String, dynamic>))
+            .toList() ??
+        const [],
+    productTags:
+        (j['product_tags'] as List?)
+            ?.map((e) => ProductRiskTag.fromJson(e as Map<String, dynamic>))
+            .toList() ??
+        const [],
+    riskCompounds:
+        (j['risk_compounds'] as Map?)?.map(
+          (k, v) => MapEntry(k.toString(), (v as num).toDouble()),
+        ) ??
+        const {},
+    unverified:
+        (j['unverified'] as List?)?.map((e) => e.toString()).toList() ??
+        const [],
+    unverifiedCount: (j['unverified_count'] as num?)?.toInt() ?? 0,
+    cautionFactors:
+        (j['caution_factors'] as List?)?.map((e) => e.toString()).toList() ??
+        const [],
+    resolvedCount: (j['resolved_count'] as num?)?.toInt() ?? 0,
+    benignCount: (j['benign_count'] as num?)?.toInt() ?? 0,
+  );
 }
 
 sealed class RiskResolutionOutcome {
@@ -448,8 +473,7 @@ Future<RiskResolutionOutcome> resolveRisks(
     );
     final status = res.statusCode ?? 0;
     if (status == 200) {
-      return RiskResolutionReady(
-          RiskResolution.fromJson(res.data ?? const {}));
+      return RiskResolutionReady(RiskResolution.fromJson(res.data ?? const {}));
     }
     return RiskResolutionFailed(switch (status) {
       401 => 'Please sign in again.',
@@ -457,33 +481,39 @@ Future<RiskResolutionOutcome> resolveRisks(
       _ => "Couldn't check this product's ingredients ($status).",
     });
   } on DioException catch (e) {
-    return RiskResolutionFailed(networkErrorMessage(e,
-        fallback: "Couldn't check this product's ingredients."));
+    return RiskResolutionFailed(
+      networkErrorMessage(
+        e,
+        fallback: "Couldn't check this product's ingredients.",
+      ),
+    );
   }
 }
 
 /// Injectable — override in tests.
-final resolveRisksProvider = Provider<
-    Future<RiskResolutionOutcome> Function({
-      required List<String> ingredients,
-      Map<String, num> nutriments,
-      String? barcode,
-      String? productName,
-    })>(
-  (ref) => ({
-    required List<String> ingredients,
-    Map<String, num> nutriments = const {},
-    String? barcode,
-    String? productName,
-  }) =>
-      resolveRisks(
-        ref.read(dioProvider),
-        ingredients: ingredients,
-        nutriments: nutriments,
-        barcode: barcode,
-        productName: productName,
-      ),
-);
+final resolveRisksProvider =
+    Provider<
+      Future<RiskResolutionOutcome> Function({
+        required List<String> ingredients,
+        Map<String, num> nutriments,
+        String? barcode,
+        String? productName,
+      })
+    >(
+      (ref) =>
+          ({
+            required List<String> ingredients,
+            Map<String, num> nutriments = const {},
+            String? barcode,
+            String? productName,
+          }) => resolveRisks(
+            ref.read(dioProvider),
+            ingredients: ingredients,
+            nutriments: nutriments,
+            barcode: barcode,
+            productName: productName,
+          ),
+    );
 
 // ---------------------------------------------------------------------------
 // Scan verdict (Phase 4.4). The backend scores the product's ingredients +
@@ -502,8 +532,8 @@ class VerdictReason {
     this.detail,
   });
 
-  /// allergen | drug_interaction | condition_ceiling | condition_compound |
-  /// poor_fit | unverified | clear
+  /// allergen | diet_exclusion | drug_interaction | condition_ceiling |
+  /// condition_compound | diet_preference | poor_fit | unverified | clear
   final String kind;
 
   /// high | moderate | low | info
@@ -517,12 +547,12 @@ class VerdictReason {
   bool get isAllergen => kind == 'allergen';
 
   factory VerdictReason.fromJson(Map<String, dynamic> j) => VerdictReason(
-        kind: j['kind'] as String? ?? '',
-        severity: j['severity'] as String? ?? 'info',
-        points: (j['points'] as num?)?.toInt() ?? 0,
-        title: j['title'] as String? ?? '',
-        detail: j['detail'] as String?,
-      );
+    kind: j['kind'] as String? ?? '',
+    severity: j['severity'] as String? ?? 'info',
+    points: (j['points'] as num?)?.toInt() ?? 0,
+    title: j['title'] as String? ?? '',
+    detail: j['detail'] as String?,
+  );
 }
 
 class MedMatch {
@@ -530,34 +560,45 @@ class MedMatch {
     required this.name,
     this.drugClasses = const [],
     this.identified = false,
+    this.points = 0,
   });
 
   final String name;
   final List<String> drugClasses;
   final bool identified;
 
+  /// Points this medication contributed to the score deduction. 0 means it
+  /// was checked and nothing was flagged — not that it was skipped; see
+  /// [identified] for that.
+  final int points;
+
   factory MedMatch.fromJson(Map<String, dynamic> j) => MedMatch(
-        name: j['name'] as String? ?? '',
-        drugClasses:
-            (j['drug_classes'] as List?)?.map((e) => e.toString()).toList() ??
-                const [],
-        identified: j['identified'] as bool? ?? false,
-      );
+    name: j['name'] as String? ?? '',
+    drugClasses:
+        (j['drug_classes'] as List?)?.map((e) => e.toString()).toList() ??
+        const [],
+    identified: j['identified'] as bool? ?? false,
+    points: (j['points'] as num?)?.toInt() ?? 0,
+  );
 }
 
 /// A nudge freshly generated by this scan (Phase 5.3). Minimal — the nudge
 /// screen fetches the full list from GET /nudges.
 class ScanNudge {
-  const ScanNudge({required this.id, required this.factor, required this.message});
+  const ScanNudge({
+    required this.id,
+    required this.factor,
+    required this.message,
+  });
   final String id;
   final String factor;
   final String message;
 
   factory ScanNudge.fromJson(Map<String, dynamic> j) => ScanNudge(
-        id: j['id']?.toString() ?? '',
-        factor: j['factor'] as String? ?? '',
-        message: j['message'] as String? ?? '',
-      );
+    id: j['id']?.toString() ?? '',
+    factor: j['factor'] as String? ?? '',
+    message: j['message'] as String? ?? '',
+  );
 }
 
 class ScanVerdict {
@@ -565,6 +606,7 @@ class ScanVerdict {
     required this.score,
     required this.tier,
     required this.hardStop,
+    this.dietStop = false,
     this.reasons = const [],
     this.medications = const [],
     this.riskCompounds = const {},
@@ -581,6 +623,11 @@ class ScanVerdict {
 
   /// True when an allergen match forced "avoid" regardless of the number.
   final bool hardStop;
+
+  /// True when a Vegetarian/Vegan/Jain ingredient conflict forced "avoid" —
+  /// same effect as [hardStop], but a diet-preference conflict, not a health
+  /// allergen. Shown with a different badge.
+  final bool dietStop;
   final List<VerdictReason> reasons;
   final List<MedMatch> medications;
   final Map<String, double> riskCompounds;
@@ -595,32 +642,36 @@ class ScanVerdict {
   final ScanNudge? nudge;
 
   factory ScanVerdict.fromJson(Map<String, dynamic> j) => ScanVerdict(
-        score: (j['score'] as num?)?.toInt() ?? 0,
-        tier: j['tier'] as String? ?? 'avoid',
-        hardStop: j['hard_stop'] as bool? ?? false,
-        reasons: (j['reasons'] as List?)
-                ?.map((e) => VerdictReason.fromJson(e as Map<String, dynamic>))
-                .toList() ??
-            const [],
-        medications: (j['medications'] as List?)
-                ?.map((e) => MedMatch.fromJson(e as Map<String, dynamic>))
-                .toList() ??
-            const [],
-        riskCompounds: (j['risk_compounds'] as Map?)?.map(
-              (k, v) => MapEntry(k.toString(), (v as num).toDouble()),
-            ) ??
-            const {},
-        unverified:
-            (j['unverified'] as List?)?.map((e) => e.toString()).toList() ??
-                const [],
-        unverifiedCount: (j['unverified_count'] as num?)?.toInt() ?? 0,
-        lifestyleApplied:
-            (j['lifestyle_applied'] as List?)?.map((e) => e.toString()).toList() ??
-                const [],
-        nudge: j['nudge'] is Map<String, dynamic>
-            ? ScanNudge.fromJson(j['nudge'] as Map<String, dynamic>)
-            : null,
-      );
+    score: (j['score'] as num?)?.toInt() ?? 0,
+    tier: j['tier'] as String? ?? 'avoid',
+    hardStop: j['hard_stop'] as bool? ?? false,
+    dietStop: j['diet_stop'] as bool? ?? false,
+    reasons:
+        (j['reasons'] as List?)
+            ?.map((e) => VerdictReason.fromJson(e as Map<String, dynamic>))
+            .toList() ??
+        const [],
+    medications:
+        (j['medications'] as List?)
+            ?.map((e) => MedMatch.fromJson(e as Map<String, dynamic>))
+            .toList() ??
+        const [],
+    riskCompounds:
+        (j['risk_compounds'] as Map?)?.map(
+          (k, v) => MapEntry(k.toString(), (v as num).toDouble()),
+        ) ??
+        const {},
+    unverified:
+        (j['unverified'] as List?)?.map((e) => e.toString()).toList() ??
+        const [],
+    unverifiedCount: (j['unverified_count'] as num?)?.toInt() ?? 0,
+    lifestyleApplied:
+        (j['lifestyle_applied'] as List?)?.map((e) => e.toString()).toList() ??
+        const [],
+    nudge: j['nudge'] is Map<String, dynamic>
+        ? ScanNudge.fromJson(j['nudge'] as Map<String, dynamic>)
+        : null,
+  );
 }
 
 sealed class ScanVerdictOutcome {
@@ -644,6 +695,7 @@ Future<ScanVerdictOutcome> scanVerdict(
   Map<String, num> nutriments = const {},
   String? barcode,
   String? productName,
+  double? servingSizeG,
 }) async {
   try {
     final res = await dio.post<Map<String, dynamic>>(
@@ -653,6 +705,7 @@ Future<ScanVerdictOutcome> scanVerdict(
         'nutriments': nutriments,
         'barcode': ?barcode,
         'product_name': ?productName,
+        'serving_size_g': ?servingSizeG,
       },
       options: Options(validateStatus: (s) => s != null),
     );
@@ -667,29 +720,35 @@ Future<ScanVerdictOutcome> scanVerdict(
     });
   } on DioException catch (e) {
     return ScanVerdictFailed(
-        networkErrorMessage(e, fallback: "Couldn't score this product."));
+      networkErrorMessage(e, fallback: "Couldn't score this product."),
+    );
   }
 }
 
 /// Injectable — override in tests.
-final scanVerdictProvider = Provider<
-    Future<ScanVerdictOutcome> Function({
-      required List<String> ingredients,
-      Map<String, num> nutriments,
-      String? barcode,
-      String? productName,
-    })>(
-  (ref) => ({
-    required List<String> ingredients,
-    Map<String, num> nutriments = const {},
-    String? barcode,
-    String? productName,
-  }) =>
-      scanVerdict(
-        ref.read(dioProvider),
-        ingredients: ingredients,
-        nutriments: nutriments,
-        barcode: barcode,
-        productName: productName,
-      ),
-);
+final scanVerdictProvider =
+    Provider<
+      Future<ScanVerdictOutcome> Function({
+        required List<String> ingredients,
+        Map<String, num> nutriments,
+        String? barcode,
+        String? productName,
+        double? servingSizeG,
+      })
+    >(
+      (ref) =>
+          ({
+            required List<String> ingredients,
+            Map<String, num> nutriments = const {},
+            String? barcode,
+            String? productName,
+            double? servingSizeG,
+          }) => scanVerdict(
+            ref.read(dioProvider),
+            ingredients: ingredients,
+            nutriments: nutriments,
+            barcode: barcode,
+            productName: productName,
+            servingSizeG: servingSizeG,
+          ),
+    );

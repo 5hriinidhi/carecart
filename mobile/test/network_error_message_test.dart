@@ -50,6 +50,28 @@ void main() {
       'The server is taking too long to respond. Check your connection and try again.',
     );
   });
+
+  group('parseServingGrams', () {
+    test('the everyday-food dataset\'s own clean format', () {
+      expect(parseServingGrams('100 g'), 100.0);
+      expect(parseServingGrams('30 g'), 30.0);
+      expect(parseServingGrams('12.5 g'), 12.5);
+    });
+
+    test('OFF\'s messier free-text formats', () {
+      expect(parseServingGrams('1 packet (35g)'), 35.0);
+      expect(parseServingGrams('1 bar (40 g)'), 40.0);
+      expect(parseServingGrams('100g'), 100.0);
+    });
+
+    test('nothing usable -> null, never a guess', () {
+      expect(parseServingGrams('1 cup'), isNull);
+      expect(parseServingGrams('2 biscuits'), isNull);
+      expect(parseServingGrams(null), isNull);
+      expect(parseServingGrams(''), isNull);
+      expect(parseServingGrams('100 ml'), isNull); // volume, not grams
+    });
+  });
 }
 
 class _ThrowingAdapter implements HttpClientAdapter {

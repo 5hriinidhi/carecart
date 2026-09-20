@@ -1,8 +1,9 @@
 # CareCart
 
 Scan a food label — get a verdict scored 0–100 and checked against **your**
-medications, conditions, allergies, profile-derived nutrient ceilings, **and**
-your lifestyle. Not a generic score.
+medications, conditions, allergies, self-reported diet preferences (Low
+sugar/sodium/fat/potassium; Vegetarian/Vegan/Jain), profile-derived nutrient
+ceilings, **and** your lifestyle. Not a generic score.
 
 Everything runs on-device / table-lookup: no live LLM on the scan path, no
 analytics or crash SDK, health data is encrypted at rest and deletable in one
@@ -41,7 +42,16 @@ Monorepo:
 - **Medicines** — add/remove from a searchable catalogue of ~7.5k Indian brand
   names, each change gated by an on-device PIN.
 - **Look it up** — search ~1,100 everyday foods (home dishes + packaged
-  products) without a barcode.
+  products) without a barcode, then **Check my verdict** to score the hit the
+  same way a barcode scan does (`POST /scan/verdict` never actually needed a
+  barcode — just ingredients + nutriments).
+- **Vegetarian / Vegan / Jain** is a hard stop (score 0, like an allergen), not
+  a deduction — a matching ingredient (meat, egg, dairy, honey, onion/garlic,
+  root veg per preference) blocks the verdict outright, Indian convention
+  throughout (Vegetarian excludes egg).
+- **Low sugar / sodium / fat / potassium** preferences get their own per-100 g
+  ceiling even with no diagnosed condition behind them — a HIGH-severity hit
+  that can't read "Safe for you", same floor a diagnosed condition gets.
 - **Full profile page**, **History**, **Trends**, **Nudges**.
 
 ---
@@ -63,6 +73,10 @@ Load the reference data (once, and whenever the CSVs change):
 docker compose exec backend python -m scripts.load_risk_tables
 docker compose exec backend python -m scripts.load_drug_catalog
 docker compose exec backend python -m scripts.load_food_catalog
+# optional: backfill potassium + home-dish nutrition from USDA FoodData
+# Central (needs USDA_FDC_API_KEY in .env; a slow, resumable batch job —
+# see scripts/enrich_food_catalog_nutrition.py; re-run load_food_catalog after):
+# docker compose exec backend python -m scripts.enrich_food_catalog_nutrition
 # optional demo fixtures:
 docker compose exec backend python -m scripts.seed_demo_products
 docker compose exec backend python -m scripts.seed_demo_users --reset

@@ -22,6 +22,14 @@ class ScanVerdictIn(BaseModel):
     )
     barcode: str | None = Field(default=None, max_length=14)
     product_name: str | None = Field(default=None, max_length=200)
+    serving_size_g: float | None = Field(
+        default=None,
+        gt=0,
+        le=5000,
+        description="Grams per serving, when known — used only to add an "
+        "informational per-serving figure to a fired reason's detail text. "
+        "Scoring itself always stays on the per-100 g thresholds.",
+    )
 
     @field_validator("ingredients")
     @classmethod
@@ -58,8 +66,8 @@ class ScanVerdictIn(BaseModel):
 
 class VerdictReasonOut(BaseModel):
     kind: str = Field(
-        description="allergen | drug_interaction | condition_ceiling | "
-        "condition_compound | poor_fit | unverified | clear"
+        description="allergen | diet_exclusion | drug_interaction | condition_ceiling | "
+        "condition_compound | diet_preference | poor_fit | unverified | clear"
     )
     severity: str = Field(description="high | moderate | low | info")
     points: int = Field(description="Score deducted for this factor (0 for a hard stop / info).")
@@ -76,6 +84,12 @@ class MedMatchOut(BaseModel):
     name: str
     drug_classes: list[str] = Field(default_factory=list)
     identified: bool
+    points: int = Field(
+        default=0,
+        description="Points deducted from the score by interactions attributed "
+        "to this medication. 0 means it was checked and nothing was flagged, "
+        "not that it was skipped — see `identified` for that.",
+    )
 
 
 class ScanVerdictOut(BaseModel):
@@ -85,6 +99,12 @@ class ScanVerdictOut(BaseModel):
     )
     hard_stop: bool = Field(
         description="True when an allergen match forced 'avoid' regardless of score."
+    )
+    diet_stop: bool = Field(
+        default=False,
+        description="True when a Vegetarian/Vegan/Jain ingredient conflict forced "
+        "'avoid' regardless of score. Same effect as hard_stop but a diet-preference "
+        "conflict, not a health allergen — shown with a different badge.",
     )
     reasons: list[VerdictReasonOut] = Field(
         default_factory=list,
