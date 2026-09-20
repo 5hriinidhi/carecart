@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/auth_api.dart';
 import '../core/auth_repository.dart';
 import '../core/fit_api.dart';
+import '../core/google_sign_in_api.dart';
 import '../core/lifestyle_api.dart';
 import '../core/me_api.dart';
 import '../core/pin_lock.dart';
@@ -311,9 +312,42 @@ class OnboardingFlow extends Notifier<OnboardingState> {
     }
   }
 
-  /// No real social auth yet — nudge the user to the phone flow.
+  /// Apple sign-in is still a stub — nudge the user to the phone flow.
   void skipAuth() => state = state.copyWith(
       oError: 'Social sign-in is coming soon — sign in with your phone number.');
+
+  /// "Continue with Google" (Android). Runs the Google account picker →
+  /// `POST /auth/google` → store the token pair. A brand-new account runs the
+  /// profile steps; a returning one hands straight off to the app (`done`, which
+  /// the onboarding widget turns into a jump to the home shell).
+  Future<void> signInWithGoogle() async {
+    if (state.oBusy) return;
+    state = state.copyWith(oBusy: true, oError: null);
+
+    final outcome = await ref.read(googleSignInServiceProvider).getIdToken();
+    switch (outcome) {
+      case GoogleSignInCancelled():
+        state = state.copyWith(oBusy: false);
+      case GoogleSignInFailed(:final message):
+        state = state.copyWith(oBusy: false, oError: message);
+      case GoogleIdToken(:final idToken):
+        final res = await ref.read(authApiProvider).googleAuth(idToken);
+        switch (res) {
+          case OtpVerified(:final session):
+            await ref.read(authControllerProvider).signIn(session);
+            state = session.isNewUser
+                ? state.copyWith(
+                    oScreen: OnbScreen.steps,
+                    oStep: 0,
+                    oBusy: false,
+                    oError: null)
+                : state.copyWith(
+                    oScreen: OnbScreen.done, oBusy: false, oError: null);
+          case OtpVerifyFailed(:final message):
+            state = state.copyWith(oBusy: false, oError: message);
+        }
+    }
+  }
 
   // ---- otp ----
   void setOtp(String v) {

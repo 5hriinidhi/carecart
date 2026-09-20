@@ -21,14 +21,23 @@ from app.api.deps import DbSession
 from app.core.config import settings
 from app.core.security import (
     create_access_token,
+    hash_email,
     hash_phone,
     hash_token,
     mask_phone,
     new_refresh_token,
 )
 from app.models import RefreshToken, User
-from app.schemas.auth import RefreshIn, RequestOtpIn, RequestOtpOut, TokenPair, VerifyOtpIn
+from app.schemas.auth import (
+    GoogleAuthIn,
+    RefreshIn,
+    RequestOtpIn,
+    RequestOtpOut,
+    TokenPair,
+    VerifyOtpIn,
+)
 from app.services import otp as otp_service
+from app.services.google_auth import GoogleAuthError, get_google_verifier
 from app.services.otp_sender import OtpDeliveryError, get_otp_sender
 from app.services.phone import InvalidPhoneNumber, normalize_e164
 
@@ -139,6 +148,70 @@ def verify_otp(body: VerifyOtpIn, db: DbSession) -> TokenPair:
     pair = _issue_token_pair(db, user, is_new_user=is_new_user)
     db.commit()
     logger.info("otp verified for %s (new_user=%s)", mask_phone(phone), is_new_user)
+    return pair
+
+
+@router.post("/google", response_model=TokenPair)
+def google_sign_in(body: GoogleAuthIn, db: DbSession) -> TokenPair:
+    """Verify a Google ID token, then find-or-create the account and issue a
+    token pair — the same shape `verify-otp` returns.
+
+    Identity resolution:
+      1. a user with this `google_sub` -> sign in;
+      2. else a user whose `email_hash` matches the verified email -> attach the
+         `google_sub` to it (link an existing phone account to Google);
+      3. else create a new account (no phone).
+    """
+    try:
+        identity = get_google_verifier().verify(body.id_token)
+    except GoogleAuthError as exc:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, str(exc)) from None
+
+    email_hash = hash_email(identity.email)
+
+    user = db.scalar(select(User).where(User.google_sub == identity.sub))
+    is_new_user = False
+
+    if user is None:
+        linked = db.scalar(select(User).where(User.email_hash == email_hash))
+        if linked is not None:
+            linked.google_sub = identity.sub
+            if linked.email is None:
+                linked.email = identity.email
+            if linked.email_hash is None:
+                linked.email_hash = email_hash
+            if linked.display_name is None and identity.name:
+                linked.display_name = identity.name[:120]
+            user = linked
+
+    if user is None:
+        # Race-safe get-or-create on the google_sub unique index (mirrors verify-otp).
+        inserted_id = db.scalar(
+            pg_insert(User)
+            .values(
+                google_sub=identity.sub,
+                email=identity.email,
+                email_hash=email_hash,
+                display_name=identity.name[:120] if identity.name else None,
+            )
+            .on_conflict_do_nothing(index_elements=["google_sub"])
+            .returning(User.id)
+        )
+        is_new_user = inserted_id is not None
+        user = db.scalar(select(User).where(User.google_sub == identity.sub))
+        if user is None:  # unreachable in practice
+            db.rollback()
+            raise HTTPException(
+                status.HTTP_500_INTERNAL_SERVER_ERROR, "Could not create the account."
+            )
+
+    if not user.is_active:
+        db.commit()
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "This account is disabled.")
+
+    pair = _issue_token_pair(db, user, is_new_user=is_new_user)
+    db.commit()
+    logger.info("google sign-in (new_user=%s)", is_new_user)  # nothing identifying
     return pair
 
 

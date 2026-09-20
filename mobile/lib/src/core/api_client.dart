@@ -18,6 +18,17 @@ String get apiBaseUrl {
   return 'http://localhost:8000';
 }
 
+/// Google OAuth **Web** client id, passed to `google_sign_in` as its
+/// `serverClientId` so Android sign-in yields an ID token our backend can verify
+/// (`POST /auth/google`, audience = this id). Not a secret — OAuth client ids
+/// ship inside the app; the Cloud console's package-name + SHA-1 binding is the
+/// gate. Override at build time: --dart-define=GOOGLE_SERVER_CLIENT_ID=...
+const googleServerClientId = String.fromEnvironment(
+  'GOOGLE_SERVER_CLIENT_ID',
+  defaultValue:
+      '665462733173-n0j8geh6p27piimqomamchgs5j9lvhoa.apps.googleusercontent.com',
+);
+
 /// The current access token (JWT from the OTP flow). Null until sign-in wires
 /// it in; [dioProvider] attaches it as a Bearer header when present.
 class AuthToken extends Notifier<String?> {

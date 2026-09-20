@@ -23,8 +23,11 @@ Monorepo:
 
 ## What's in the app
 
-- **Sign in** with a phone number + OTP. In dev the backend echoes the code, so
-  no SMS provider is needed. *(Google sign-in is scaffolded but not wired yet.)*
+- **Sign in** with a phone number + OTP (every platform; in dev the backend
+  echoes the code, so no SMS provider is needed), or **Continue with Google** on
+  Android — the app gets a Google ID token, `POST /auth/google` verifies it and
+  finds-or-creates the account. *(Google on iOS/Web and Apple sign-in are still
+  stubs.)*
 - **Onboarding** — name, then 7 steps: sex, activity (days/week), body, diet,
   allergies, medications, and a lifestyle step (sleep / smoking / alcohol / stress).
 - **Barcode scan** → live Open Food Facts lookup → a personalised verdict.

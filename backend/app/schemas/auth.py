@@ -44,6 +44,15 @@ class VerifyOtpIn(BaseModel):
     code: str = Field(..., min_length=4, max_length=8, examples=["123456"])
 
 
+class GoogleAuthIn(BaseModel):
+    id_token: str = Field(
+        ...,
+        min_length=1,
+        max_length=4096,
+        description="The Google ID token (a signed JWT) from the client's Google sign-in.",
+    )
+
+
 class RefreshIn(BaseModel):
     refresh_token: str = Field(..., min_length=20, max_length=512)
 

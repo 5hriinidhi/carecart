@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/analytics_api.dart';
@@ -34,11 +35,38 @@ import 'trends/trends_screen.dart';
 /// The four tab screens live in an IndexedStack so they stay mounted (scroll
 /// position, etc. persist); scan / analyzing / result / search / nudge take
 /// over the whole body with no nav, exactly like the prototype.
-class MainAppShell extends ConsumerWidget {
+class MainAppShell extends ConsumerStatefulWidget {
   const MainAppShell({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<MainAppShell> createState() => _MainAppShellState();
+}
+
+class _MainAppShellState extends ConsumerState<MainAppShell> {
+  /// On Home with an empty back stack, the first Back shows a hint; a second
+  /// within this window actually leaves the app.
+  DateTime? _lastRootBackPress;
+
+  void _onBack() {
+    if (ref.read(mainAppProvider.notifier).back()) return; // handled in-app
+
+    final now = DateTime.now();
+    final last = _lastRootBackPress;
+    if (last == null || now.difference(last) > const Duration(seconds: 2)) {
+      _lastRootBackPress = now;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(
+          content: Text('Press back again to exit'),
+          duration: Duration(seconds: 2),
+        ));
+      return;
+    }
+    SystemNavigator.pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final s = ref.watch(mainAppProvider);
     final app = ref.read(mainAppProvider.notifier);
 
@@ -163,31 +191,40 @@ class MainAppShell extends ConsumerWidget {
 
     final offline = ref.watch(isOfflineProvider);
 
-    return Stack(
-      children: [
-        Scaffold(
-          backgroundColor: bg,
-          body: Column(
-            children: [
-              if (offline) const _OfflineStrip(),
-              Expanded(child: body),
-            ],
+    return PopScope(
+      // Navigation is driven by mainAppProvider, not the Navigator stack, so a
+      // system Back would otherwise close the app from any screen. Intercept it
+      // and pop our own screen stack instead.
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _onBack();
+      },
+      child: Stack(
+        children: [
+          Scaffold(
+            backgroundColor: bg,
+            body: Column(
+              children: [
+                if (offline) const _OfflineStrip(),
+                Expanded(child: body),
+              ],
+            ),
+            bottomNavigationBar: s.showNav
+                ? CcBottomNav(
+                    active: s.tab.name,
+                    onTapItem: nav,
+                    onTapScan: app.goScan,
+                  )
+                : null,
           ),
-          bottomNavigationBar: s.showNav
-              ? CcBottomNav(
-                  active: s.tab.name,
-                  onTapItem: nav,
-                  onTapScan: app.goScan,
-                )
-              : null,
-        ),
-        if (s.showProfiles)
-          ProfileSheetOverlay(
-            onDismiss: app.closeProfiles,
-            onPick: (p) => app.selectProfile(p.name.split(' ').first),
-            onDeleteAccount: deleteAccount,
-          ),
-      ],
+          if (s.showProfiles)
+            ProfileSheetOverlay(
+              onDismiss: app.closeProfiles,
+              onPick: (p) => app.selectProfile(p.name.split(' ').first),
+              onDeleteAccount: deleteAccount,
+            ),
+        ],
+      ),
     );
   }
 }

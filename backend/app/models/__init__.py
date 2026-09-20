@@ -17,6 +17,7 @@ import uuid
 
 from sqlalchemy import (
     BigInteger,
+    CheckConstraint,
     Date,
     DateTime,
     Float,
@@ -42,10 +43,27 @@ def _uuid() -> uuid.UUID:
 # ============================================================ identity / auth ==
 class User(Base, TimestampMixin):
     __tablename__ = "users"
+    __table_args__ = (
+        CheckConstraint(
+            "phone_hash IS NOT NULL OR google_sub IS NOT NULL",
+            name="ck_users_identity",
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
-    # keyed HMAC of the E.164 number — the plaintext phone is never stored
-    phone_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    # keyed HMAC of the E.164 number — the plaintext phone is never stored.
+    # Nullable since Google sign-in: a Google-only account has no phone. The
+    # ck_users_identity CHECK guarantees every row still has phone_hash OR
+    # google_sub.
+    phone_hash: Mapped[str | None] = mapped_column(String(64), unique=True, index=True)
+    # Google's stable subject id ("sub" claim). Set only for accounts that have
+    # signed in with Google.
+    google_sub: Mapped[str | None] = mapped_column(String(255), unique=True, index=True)
+    # keyed HMAC of the lowercased email (see security.hash_email) — used to find
+    # an existing account to link a Google sign-in to. The address itself lives
+    # (Fernet-encrypted) in `email`.
+    email_hash: Mapped[str | None] = mapped_column(String(64), unique=True, index=True)
+    email: Mapped[str | None] = mapped_column(EncryptedString)
     display_name: Mapped[str | None] = mapped_column(String(120))
     is_active: Mapped[bool] = mapped_column(default=True)
     # IANA name (e.g. "Asia/Kolkata"), learned from the client on GET

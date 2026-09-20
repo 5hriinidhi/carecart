@@ -1,6 +1,7 @@
 import 'package:carecart/src/core/analytics_api.dart';
 import 'package:carecart/src/core/auth_api.dart';
 import 'package:carecart/src/core/drugs_api.dart';
+import 'package:carecart/src/core/google_sign_in_api.dart';
 import 'package:carecart/src/core/fit_api.dart';
 import 'package:carecart/src/core/foods_api.dart';
 import 'package:carecart/src/core/history_api.dart';
@@ -19,6 +20,7 @@ class FakeAuthApi implements AuthApi {
     this.isNewUser = true,
     this.requestFails,
     this.verifyFails,
+    this.googleFails,
   });
 
   /// null -> a dev backend that echoes this code; set to '' to simulate a
@@ -27,9 +29,22 @@ class FakeAuthApi implements AuthApi {
   bool isNewUser;
   String? requestFails; // non-null -> request-otp returns this error
   String? verifyFails; // non-null -> verify-otp returns this error
+  String? googleFails; // non-null -> POST /auth/google returns this error
 
   final List<String> requestedPhones = [];
   final List<({String phone, String code})> verifiedWith = [];
+  final List<String> googleTokens = [];
+
+  @override
+  Future<VerifyOtpResult> googleAuth(String idToken) async {
+    googleTokens.add(idToken);
+    if (googleFails != null) return OtpVerifyFailed(googleFails!);
+    return OtpVerified(AuthSession(
+      accessToken: 'fake.access.google',
+      refreshToken: 'fake.refresh.google',
+      isNewUser: isNewUser,
+    ));
+  }
 
   @override
   Future<RequestOtpResult> requestOtp(String phone) async {
@@ -48,6 +63,38 @@ class FakeAuthApi implements AuthApi {
       refreshToken: 'fake.refresh.$phone',
       isNewUser: isNewUser,
     ));
+  }
+}
+
+class FakeGoogleSignInService implements GoogleSignInService {
+  FakeGoogleSignInService({
+    this.idToken = 'fake-google-id-token',
+    this.cancelled = false,
+    this.failMessage,
+    this.supported = true,
+  });
+
+  /// Token handed back on success.
+  String idToken;
+
+  /// true -> [getIdToken] returns [GoogleSignInCancelled].
+  bool cancelled;
+
+  /// non-null -> [getIdToken] returns [GoogleSignInFailed] with this message.
+  String? failMessage;
+
+  bool supported;
+  int calls = 0;
+
+  @override
+  bool get isSupported => supported;
+
+  @override
+  Future<GoogleSignInOutcome> getIdToken() async {
+    calls++;
+    if (failMessage != null) return GoogleSignInFailed(failMessage!);
+    if (cancelled) return const GoogleSignInCancelled();
+    return GoogleIdToken(idToken);
   }
 }
 
@@ -244,6 +291,7 @@ class FakeFitApi implements FitApi {
 /// Overrides that give a test the whole wired app with no network.
 List<Override> fakeBackendOverrides({
   FakeAuthApi? auth,
+  FakeGoogleSignInService? google,
   FakeVaultApi? vault,
   FakeMeApi? me,
   FakeDrugsApi? drugs,
@@ -258,6 +306,8 @@ List<Override> fakeBackendOverrides({
   final m = me ?? FakeMeApi();
   return [
     authApiProvider.overrideWithValue(auth ?? FakeAuthApi()),
+    googleSignInServiceProvider.overrideWithValue(
+        google ?? FakeGoogleSignInService()),
     vaultApiProvider.overrideWithValue(v),
     meApiProvider.overrideWithValue(m),
     drugsApiProvider.overrideWithValue(drugs ?? FakeDrugsApi()),

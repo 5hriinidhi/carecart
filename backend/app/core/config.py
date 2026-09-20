@@ -37,6 +37,7 @@ _ALWAYS_REQUIRED: dict[str, str] = {
 # is used ONLY by the offline batch job that tags queued unknown ingredients.
 _OPTIONAL_KEYS: dict[str, tuple[str, str]] = {
     "otp_provider_api_key": ("OTP_PROVIDER_API_KEY", "phone / OTP sign-in"),
+    "google_web_client_id": ("GOOGLE_WEB_CLIENT_ID", "Google sign-in"),
     "openfda_api_key": ("OPENFDA_API_KEY", "openFDA drug-label / interaction data refresh"),
     "usda_fdc_api_key": ("USDA_FDC_API_KEY", "USDA FoodData Central nutrient data refresh"),
     "claude_api_key": ("CLAUDE_API_KEY", "offline batch tagging of unknown ingredients"),
@@ -108,6 +109,15 @@ class Settings(BaseSettings):
     claude_api_key: str = ""
     openfda_api_key: str = ""
     usda_fdc_api_key: str = ""
+
+    # --- auth: Google sign-in ---
+    # OAuth client IDs from Google Cloud. The Android app signs in with the
+    # WEB client id as its serverClientId, so ID tokens it sends carry that as
+    # the `aud`; a token minted directly for the Android client carries the
+    # Android client id. Both are accepted as valid audiences. Not secrets
+    # (client IDs ship in the app); the Cloud console's SHA-1 binding is the gate.
+    google_web_client_id: str = ""
+    google_android_client_id: str = ""
 
     # --- OCR (medication label scan) ---
     ocr_max_upload_bytes: int = 10 * 1024 * 1024  # reject larger uploads before OCR

@@ -48,6 +48,48 @@ void main() {
     expect(st().screen, MainScreen.meds);
   });
 
+  test('back retraces a drilled-in path one screen at a time', () {
+    app().goFit(); // home -> fit
+    app().goProfile(); // fit -> profile
+    expect(st().screen, MainScreen.profile);
+
+    expect(app().back(), isTrue);
+    expect(st().screen, MainScreen.fit);
+    expect(app().back(), isTrue);
+    expect(st().screen, MainScreen.home);
+    // at the root with nothing stacked -> caller lets the OS handle it
+    expect(app().back(), isFalse);
+    expect(st().screen, MainScreen.home);
+  });
+
+  test('back from a non-home tab goes to home in one hop', () {
+    app().goTab(MainScreen.trends);
+    app().goTab(MainScreen.history);
+    app().goTab(MainScreen.meds); // cycled through tabs
+    expect(app().back(), isTrue);
+    expect(st().screen, MainScreen.home);
+    expect(st().tab, MainScreen.home);
+    expect(app().back(), isFalse);
+  });
+
+  test('back closes the profile sheet before touching the screen stack', () {
+    app().goFit();
+    app().openProfiles();
+    expect(app().back(), isTrue);
+    expect(st().showProfiles, isFalse);
+    expect(st().screen, MainScreen.fit, reason: 'sheet closed, screen unchanged');
+    expect(app().back(), isTrue);
+    expect(st().screen, MainScreen.home);
+  });
+
+  test('openResult can be backed out of, to where it was opened from', () {
+    app().goTab(MainScreen.history);
+    app().openResult('juice');
+    expect(st().screen, MainScreen.result);
+    expect(app().back(), isTrue);
+    expect(st().screen, MainScreen.history);
+  });
+
   test('openResult sets pid and clears logged', () {
     app().logCurrentScan();
     app().openResult('juice');

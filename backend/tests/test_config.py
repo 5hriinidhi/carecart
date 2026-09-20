@@ -100,6 +100,7 @@ def test_optional_key_status_shape():
     names = {name for name, _, _ in rows}
     assert names == {
         "OTP_PROVIDER_API_KEY",
+        "GOOGLE_WEB_CLIENT_ID",
         "CLAUDE_API_KEY",
         "OPENFDA_API_KEY",
         "USDA_FDC_API_KEY",

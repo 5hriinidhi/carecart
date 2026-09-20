@@ -118,6 +118,29 @@ Future<VerifyOtpResult> verifyOtpCodeApi(Dio dio, String phone, String code) asy
   }
 }
 
+/// `POST /api/v1/auth/google` — exchange a Google ID token for our token pair.
+/// Same result shape as verify-otp. Never throws.
+Future<VerifyOtpResult> googleAuthApi(Dio dio, String idToken) async {
+  try {
+    final res = await dio.post<Map<String, dynamic>>(
+      '/auth/google',
+      data: {'id_token': idToken},
+      options: Options(validateStatus: (s) => s != null),
+    );
+    final status = res.statusCode ?? 0;
+    if (status == 200) {
+      return OtpVerified(AuthSession.fromJson(res.data ?? const {}));
+    }
+    return OtpVerifyFailed(_detail(res.data) ??
+        (status == 401
+            ? "That Google sign-in couldn't be verified. Please try again."
+            : "Couldn't sign in with Google ($status)."));
+  } on DioException catch (e) {
+    return OtpVerifyFailed(
+        networkErrorMessage(e, fallback: "Couldn't reach the server."));
+  }
+}
+
 String? _detail(Object? body) {
   if (body is Map && body['detail'] is String) return body['detail'] as String;
   return null;
@@ -133,6 +156,9 @@ class AuthApi {
 
   Future<VerifyOtpResult> verifyOtp(String phone, String code) =>
       verifyOtpCodeApi(_dio, phone, code);
+
+  Future<VerifyOtpResult> googleAuth(String idToken) =>
+      googleAuthApi(_dio, idToken);
 }
 
 final authApiProvider = Provider<AuthApi>((ref) => AuthApi(ref.read(dioProvider)));

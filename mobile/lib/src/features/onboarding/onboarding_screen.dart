@@ -43,13 +43,21 @@ class OnboardingScreen extends ConsumerWidget {
       },
     );
 
-    return switch (screen) {
-      OnbScreen.login => const _LoginView(),
-      OnbScreen.otp => const _OtpView(),
-      OnbScreen.steps => const _StepsView(),
-      OnbScreen.building => const _BuildingView(),
-      OnbScreen.done => _DoneView(onEnterApp: complete),
-    };
+    // System Back walks the wizard backwards (otp -> login, step N -> N-1)
+    // instead of closing the app. Only the first screen (login) lets the OS pop.
+    return PopScope(
+      canPop: screen == OnbScreen.login,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) ref.read(onboardingFlowProvider.notifier).back();
+      },
+      child: switch (screen) {
+        OnbScreen.login => const _LoginView(),
+        OnbScreen.otp => const _OtpView(),
+        OnbScreen.steps => const _StepsView(),
+        OnbScreen.building => const _BuildingView(),
+        OnbScreen.done => _DoneView(onEnterApp: complete),
+      },
+    );
   }
 }
 
@@ -338,7 +346,9 @@ class _LoginForm extends StatelessWidget {
             label: 'Continue with Apple', dark: true, onTap: flow.skipAuth),
         const SizedBox(height: 11),
         _SocialButton(
-            label: 'Continue with Google', dark: false, onTap: flow.skipAuth),
+            label: 'Continue with Google',
+            dark: false,
+            onTap: busy ? () {} : flow.signInWithGoogle),
         const SizedBox(height: 14),
         Text(
           'Your health data is encrypted on this device. You can delete all of '

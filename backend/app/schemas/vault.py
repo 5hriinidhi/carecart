@@ -43,6 +43,9 @@ class _Orm(BaseModel):
 # --------------------------------------------------------------------- account
 class MeOut(_Orm):
     display_name: str | None
+    # Present only for accounts that signed in with Google. Decrypted on read;
+    # never settable via the API (it comes from the verified Google token).
+    email: str | None = None
 
 
 class MePatch(BaseModel):

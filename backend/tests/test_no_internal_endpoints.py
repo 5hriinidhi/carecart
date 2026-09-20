@@ -19,6 +19,7 @@ _ALLOWED = {
     "/api/v1/health/db",
     "/api/v1/auth/request-otp",
     "/api/v1/auth/verify-otp",
+    "/api/v1/auth/google",
     "/api/v1/auth/refresh",
     "/api/v1/auth/logout",
     "/api/v1/products/{barcode}",

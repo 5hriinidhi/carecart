@@ -63,6 +63,17 @@ def hash_phone(phone_e164: str) -> str:
     ).hexdigest()
 
 
+def hash_email(email: str) -> str:
+    """Keyed HMAC-SHA256 of a lowercased email -> hex, for finding the account a
+    Google sign-in should link to. Same pepper as `hash_phone`, with a domain
+    prefix so an email digest can never collide with a phone digest. The address
+    itself is stored Fernet-encrypted in `users.email`, not here."""
+    normalized = email.strip().lower()
+    return hmac.new(
+        settings.phone_hash_key.encode(), b"email:" + normalized.encode(), hashlib.sha256
+    ).hexdigest()
+
+
 # --------------------------------------------------------------- refresh tokens
 def new_refresh_token() -> str:
     """Opaque, URL-safe, ~64 chars. Only the hash is stored server-side."""

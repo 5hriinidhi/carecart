@@ -17,7 +17,7 @@ def _auth(db, phone: str) -> dict:
 
 def test_me_is_null_name_until_set_then_round_trips(client, db):
     h = _auth(db, "+919612000001")
-    assert client.get(f"{BASE}/me", headers=h).json() == {"display_name": None}
+    assert client.get(f"{BASE}/me", headers=h).json() == {"display_name": None, "email": None}
 
     r = client.patch(f"{BASE}/me", headers=h, json={"display_name": "  Priya  "})
     assert r.status_code == 200 and r.json()["display_name"] == "Priya"

@@ -80,9 +80,15 @@ on-device / encrypted / user-deletable.
 ## Privacy & telemetry (all phases)
 
 Onboarding collects a phone number, medication names, gender, body measurements, diet and
-allergies; Phase 3 makes the scan/verdict data real health data. **None of it may be sent to
-analytics or crash-reporting tools** — not even the fake values typed during testing. Get this
-right now so it stays right when the data is real.
+allergies; Phase 3 makes the scan/verdict data real health data. Google sign-in adds an email
+address. **None of it may be sent to analytics or crash-reporting tools** — not even the fake
+values typed during testing. Get this right now so it stays right when the data is real.
+
+- **Contact identifiers.** `users.phone_hash` and `users.email_hash` are keyed HMACs (no
+  plaintext phone is ever stored); the Google email itself lives Fernet-encrypted in `users.email`.
+  Google ID tokens are verified with the already-present `pyjwt` (`PyJWKClient` against Google's
+  JWKS) — no `google-auth`/`requests` dependency was added. `/auth/google` never logs the token,
+  the email, or the Google `sub`.
 
 - No analytics / crash SDK is a dependency today (Firebase, Sentry, Amplitude, PostHog, …). Adding
   one is a deliberate decision that must ship together with PII scrubbing and an update to this

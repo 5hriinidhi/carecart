@@ -48,6 +48,7 @@ class MainAppState {
   const MainAppState({
     this.screen = MainScreen.home,
     this.tab = MainScreen.home,
+    this.navStack = const [],
     this.pid,
     this.step = 0,
     this.range = '7d',
@@ -71,6 +72,10 @@ class MainAppState {
 
   final MainScreen screen;
   final MainScreen tab; // last-visited nav tab
+  // In-app back stack for the system Back button. Home is the root and is never
+  // on it; a non-home tab keeps `[home]`; drilling into sub-screens (fit,
+  // profile, search, …) appends. Empty + on home => Back exits the app.
+  final List<MainScreen> navStack;
   final String? pid; // product being viewed on the result screen
   final int step; // analyze progress, 0..3
   final String range; // '7d' | '30d' | '90d'  (trends)
@@ -103,6 +108,7 @@ class MainAppState {
   MainAppState copyWith({
     MainScreen? screen,
     MainScreen? tab,
+    List<MainScreen>? navStack,
     Object? pid = _sentinel,
     int? step,
     String? range,
@@ -126,6 +132,7 @@ class MainAppState {
     return MainAppState(
       screen: screen ?? this.screen,
       tab: tab ?? this.tab,
+      navStack: navStack ?? this.navStack,
       pid: identical(pid, _sentinel) ? this.pid : pid as String?,
       step: step ?? this.step,
       range: range ?? this.range,
@@ -164,33 +171,80 @@ class MainApp extends Notifier<MainAppState> {
   MainAppState build() => const MainAppState();
 
   // ---- navigation ----
-  /// Prototype `go(screen, tab)` for the four nav tabs.
-  void goTab(MainScreen tab) {
-    assert(kNavTabs.contains(tab));
-    state = state.copyWith(screen: tab, tab: tab);
+
+  /// Record the screen we're leaving on the back stack, then switch to [next].
+  /// Every "drill in" navigation goes through this so the system Back button can
+  /// retrace the path instead of closing the app.
+  void _push(MainScreen next) {
+    if (next == state.screen) return;
+    state = state.copyWith(
+      screen: next,
+      navStack: [...state.navStack, state.screen],
+    );
   }
 
-  void goHome() => state = state.copyWith(screen: MainScreen.home, tab: MainScreen.home);
-  void goScan() => state = state.copyWith(
-        screen: MainScreen.scan,
-        lookup: LookupPhase.idle,
-        ocrFallback: false,
-        verdictPhase: VerdictPhase.idle,
-        verdict: null,
-        verdictError: null,
+  /// Prototype `go(screen, tab)` for the four nav tabs. Home is the root (stack
+  /// cleared); from any other tab, Back is a single hop to Home however many
+  /// tabs were cycled through.
+  void goTab(MainScreen tab) {
+    assert(kNavTabs.contains(tab));
+    state = tab == MainScreen.home
+        ? state.copyWith(
+            screen: MainScreen.home, tab: MainScreen.home, navStack: const [])
+        : state.copyWith(
+            screen: tab, tab: tab, navStack: const [MainScreen.home]);
+  }
+
+  void goHome() => state = state.copyWith(
+      screen: MainScreen.home, tab: MainScreen.home, navStack: const []);
+  void goScan() {
+    _push(MainScreen.scan);
+    state = state.copyWith(
+      lookup: LookupPhase.idle,
+      ocrFallback: false,
+      verdictPhase: VerdictPhase.idle,
+      verdict: null,
+      verdictError: null,
+    );
+  }
+
+  void goSearch() => _push(MainScreen.search);
+  void goNudge() => _push(MainScreen.nudge);
+  void goFit() => _push(MainScreen.fit);
+  void goProfile() => _push(MainScreen.profile);
+
+  /// System / in-app Back. Closes the profile sheet if open, else pops one
+  /// screen off the back stack. Returns `false` only when there's nowhere left
+  /// to go (on Home, empty stack) so the caller can let the OS close the app.
+  bool back() {
+    if (state.showProfiles) {
+      state = state.copyWith(showProfiles: false);
+      return true;
+    }
+    if (state.navStack.isNotEmpty) {
+      final stack = [...state.navStack];
+      final prev = stack.removeLast();
+      state = state.copyWith(
+        screen: prev,
+        tab: kNavTabs.contains(prev) ? prev : state.tab,
+        navStack: stack,
       );
-  void goSearch() => state = state.copyWith(screen: MainScreen.search);
-  void goNudge() => state = state.copyWith(screen: MainScreen.nudge);
-  void goFit() => state = state.copyWith(screen: MainScreen.fit);
-  void goProfile() => state = state.copyWith(screen: MainScreen.profile);
+      return true;
+    }
+    if (state.screen != MainScreen.home) {
+      state = state.copyWith(
+          screen: MainScreen.home, tab: MainScreen.home, navStack: const []);
+      return true;
+    }
+    return false;
+  }
 
-  /// Prototype `back`: return to the current tab's screen.
-  void back() => state = state.copyWith(
-      screen: state.tab == MainScreen.home ? MainScreen.home : state.tab);
-
-  /// Prototype `open(pid)`: jump straight to a verdict.
-  void openResult(String pid) =>
-      state = state.copyWith(screen: MainScreen.result, pid: pid, logged: false);
+  /// Prototype `open(pid)`: jump straight to a verdict (from History). Pushed so
+  /// Back returns to where it was opened from.
+  void openResult(String pid) {
+    _push(MainScreen.result);
+    state = state.copyWith(pid: pid, logged: false);
+  }
 
   /// Prototype `startScan(pid)`: analyzing -> (steps) -> result.
   Future<void> startScan(String pid) async {
